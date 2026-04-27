@@ -3,6 +3,7 @@ const cors = require('cors');
 const { pool } = require('./db');
 const { config } = require('./config');
 const ordersRouter = require('./routes/orders');
+const menuRouter = require('./routes/menu');
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.get('/health', async (req, res) => {
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 app.use('/api/orders', ordersRouter);
+app.use('/api/menu', menuRouter);
 
 // ─── 404 fallback ─────────────────────────────────────────────────────────────
 app.use((req, res) => {

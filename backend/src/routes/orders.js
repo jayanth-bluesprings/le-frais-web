@@ -53,7 +53,16 @@ router.get('/', async (req, res) => {
     params.push(Number(offset));
 
     const ordersResult = await pool.query(
-      `SELECT o.*, 
+      `SELECT o.id,
+              o.order_type as "orderType",
+              o.table_number as "tableNumber",
+              o.customer_name as "customerName",
+              o.phone,
+              o.delivery_address as "deliveryAddress",
+              o.status,
+              o.total_amount as total,
+              o.created_at as "createdAt",
+              o.updated_at as "updatedAt",
               COALESCE(json_agg(
                 json_build_object(
                   'id', oi.id,
@@ -73,10 +82,10 @@ router.get('/', async (req, res) => {
       params,
     );
 
-    return res.json({ orders: ordersResult.rows });
+    return res.json({ data: ordersResult.rows });
   } catch (err) {
     console.error('GET /orders error:', err);
-    return res.status(500).json({ error: 'Failed to fetch orders' });
+    return res.status(500).json({ error: 'Failed to fetch orders', details: err.message });
   }
 });
 
@@ -128,7 +137,7 @@ router.get('/stats', async (req, res) => {
     });
   } catch (err) {
     console.error('GET /orders/stats error:', err);
-    return res.status(500).json({ error: 'Failed to fetch stats' });
+    return res.status(500).json({ error: 'Failed to fetch stats', details: err.message });
   }
 });
 
@@ -151,6 +160,10 @@ router.post('/', async (req, res) => {
     phone: req.body.phone || null,
     deliveryAddress: req.body.deliveryAddress || null,
     items: req.body.items,
+    customerId: req.body.customerId || null,
+    specialInstructions: req.body.specialInstructions || null,
+    paymentMethod: req.body.paymentMethod || 'CARD',
+    discount: req.body.discount || 0,
   };
 
   try {
@@ -176,7 +189,7 @@ router.post('/', async (req, res) => {
     return res.status(201).json({ orderId });
   } catch (err) {
     console.error('POST /orders error:', err);
-    return res.status(500).json({ error: 'Failed to start/update order workflow' });
+    return res.status(500).json({ error: 'Failed to create order', details: err.message });
   }
 });
 
@@ -188,25 +201,54 @@ router.get('/:id', async (req, res) => {
   try {
     const orderId = req.params.id;
     const orderResult = await pool.query(
-      'SELECT * FROM orders WHERE id = $1',
+      `SELECT 
+        o.id,
+        o.customer_id as "customerId",
+        o.order_type as "orderType",
+        o.table_number as "tableNumber",
+        o.customer_name as "customerName",
+        o.phone,
+        o.delivery_address as "deliveryAddress",
+        o.status,
+        o.payment_status as "paymentStatus",
+        o.payment_method as "paymentMethod",
+        COALESCE(o.subtotal, 0) as subtotal,
+        COALESCE(o.gst, 0) as gst,
+        COALESCE(o.service_charge, 0) as "serviceCharge",
+        COALESCE(o.delivery_charge, 0) as "deliveryCharge",
+        COALESCE(o.discount, 0) as discount,
+        o.total_amount as total,
+        o.estimated_time as "estimatedTime",
+        o.created_at as "createdAt",
+        o.completed_at as "completedAt"
+       FROM orders o WHERE o.id = $1`,
       [orderId],
     );
+    
     if (orderResult.rows.length === 0) {
       return res.status(404).json({ error: 'Order not found' });
     }
 
     const itemsResult = await pool.query(
-      'SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC',
+      `SELECT 
+        id,
+        order_id as "orderId",
+        item_id as "itemId",
+        name,
+        price,
+        quantity,
+        is_veg as "isVeg"
+       FROM order_items WHERE order_id = $1 ORDER BY id ASC`,
       [orderId],
     );
 
-    return res.json({
-      order: orderResult.rows[0],
-      items: itemsResult.rows,
-    });
+    const order = orderResult.rows[0];
+    order.items = itemsResult.rows;
+
+    return res.json({ data: order });
   } catch (err) {
     console.error('GET /orders/:id error:', err);
-    return res.status(500).json({ error: 'Failed to fetch order' });
+    return res.status(500).json({ error: 'Failed to fetch order', details: err.message });
   }
 });
 
@@ -216,20 +258,45 @@ router.get('/:id', async (req, res) => {
 
 router.post('/:id/status', async (req, res) => {
   const orderId = req.params.id;
-  const status = req.body.status;
+  const newStatus = req.body.status;
 
-  if (!status) {
+  if (!newStatus) {
     return res.status(400).json({ error: 'status is required' });
   }
 
+  // Valid statuses
+  const validStatuses = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED'];
+  if (!validStatuses.includes(newStatus)) {
+    return res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
+  }
+
   try {
-    const client = await getTemporalClient();
-    const handle = client.getHandle(orderId);
-    await handle.signal('setStatus', status);
-    return res.json({ orderId, status });
+    // Update status in database directly (simpler and more reliable)
+    const updateResult = await pool.query(
+      `UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING id, status`,
+      [newStatus, orderId]
+    );
+
+    if (updateResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    // Optionally signal Temporal workflow if it's still running
+    try {
+      const client = await getTemporalClient();
+      const handle = client.getHandle(orderId);
+      await handle.signal('setStatus', newStatus).catch(() => {
+        // Silently ignore if workflow is not found or already completed
+      });
+    } catch (temporalErr) {
+      // Temporal signal failed, but database was updated successfully
+      console.warn('Failed to signal Temporal workflow:', temporalErr.message);
+    }
+
+    return res.json({ orderId, status: newStatus, updated: true });
   } catch (err) {
     console.error('POST /orders/:id/status error:', err);
-    return res.status(500).json({ error: 'Failed to update status' });
+    return res.status(500).json({ error: 'Failed to update order status', details: err.message });
   }
 });
 

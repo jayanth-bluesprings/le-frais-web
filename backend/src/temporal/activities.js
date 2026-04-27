@@ -9,34 +9,50 @@ async function createOrder(payload) {
     phone,
     deliveryAddress,
     items,
+    customerId = null,
+    specialInstructions = null,
+    paymentMethod = 'CARD',
+    discount = 0,
   } = payload;
 
-  const totalAmount = items.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0,
-  );
+  // Calculate totals from items
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const gst = Math.round(subtotal * 0.05); // 5% GST
+  const serviceCharge = Math.round(subtotal * 0.1); // 10% service charge
+  const totalAmount = subtotal + gst + serviceCharge - discount;
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    // Upsert the main order
+    // Upsert the main order with all fields
     await client.query(
       `INSERT INTO orders
-        (id, order_type, table_number, customer_name, phone, delivery_address, status, total_amount)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        (id, customer_id, order_type, table_number, customer_name, phone, delivery_address, 
+         status, payment_status, payment_method, subtotal, gst, service_charge, discount, 
+         total_amount, special_instructions, estimated_time)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        ON CONFLICT (id) DO UPDATE SET
          total_amount = EXCLUDED.total_amount,
          updated_at = NOW()`,
       [
         orderId,
+        customerId,
         orderType,
         tableNumber,
         customerName,
         phone,
         deliveryAddress,
         'PLACED',
+        'PENDING',
+        paymentMethod,
+        subtotal,
+        gst,
+        serviceCharge,
+        discount,
         totalAmount,
+        specialInstructions,
+        15, // estimated time in minutes
       ],
     );
 

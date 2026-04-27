@@ -6,7 +6,7 @@ export async function fetchOrders() {
     throw new Error('Failed to fetch orders')
   }
   const data = await response.json()
-  return data.orders || []
+  return data.data || []
 }
 
 export async function fetchStats() {
