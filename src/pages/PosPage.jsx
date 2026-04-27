@@ -1,4 +1,4 @@
-import { Box, Card, Grid, Typography, useTheme, alpha, Button, Stack } from '@mui/material'
+import { Box, Card, Typography, Button, Stack, Tabs, Tab } from '@mui/material'
 import { useMemo } from 'react'
 import { TablesBoard } from '../pos/TablesBoard.jsx'
 import { OrderPanel } from '../pos/OrderPanel.jsx'
@@ -9,10 +9,19 @@ import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
 import { usePosStore } from '../state/posStore.js'
 
 export function PosPage() {
-  const theme = useTheme()
   const posView = usePosStore((s) => s.ui.posView)
   const setPosView = usePosStore((s) => s.actions.setPosView)
   const orderMode = usePosStore((s) => s.ui.orderMode)
+  const setOrderMode = usePosStore((s) => s.actions.setOrderMode)
+
+  const handleOrderModeChange = (newMode) => {
+    setOrderMode(newMode)
+    if (newMode === 'Dine-In') {
+      setPosView('tables')
+    } else {
+      setPosView('menu')
+    }
+  }
   
   const title = useMemo(() => {
     if (orderMode !== 'Dine-In') return `${orderMode} Order`
@@ -20,9 +29,15 @@ export function PosPage() {
   }, [posView, orderMode])
 
   return (
-    <Grid container spacing={3} sx={{ height: 'calc(100vh - 120px)' }}>
-      <Grid item xs={12} lg={8} sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', flex: 1 }}>
+    <Box
+      sx={{
+        height: 'calc(100vh - 120px)',
+        display: 'flex',
+        gap: 3,
+        flexDirection: { xs: 'column', sm: 'row' },
+      }}
+    >
+      <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
           <Box 
             sx={{ 
               px: 3, 
@@ -73,15 +88,50 @@ export function PosPage() {
           <Box sx={{ flex: 1, overflow: 'hidden', p: 3 }}>
             {posView === 'tables' ? <TablesBoard /> : <MenuBrowser />}
           </Box>
-        </Card>
-      </Grid>
+      </Card>
 
-      <Grid item xs={12} lg={4} sx={{ height: '100%' }}>
-        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-          <OrderPanel />
-        </Card>
-      </Grid>
-    </Grid>
+      <Card
+        sx={{
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          width: { xs: '100%', sm: 360, md: 370 },
+          minWidth: { sm: 340 },
+          flexShrink: 0,
+        }}
+      >
+          <Tabs
+            value={orderMode}
+            onChange={(_, v) => handleOrderModeChange(v)}
+            variant="fullWidth"
+            sx={{
+              minHeight: 52,
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              '& .MuiTabs-indicator': {
+                height: 3,
+                borderTopLeftRadius: 3,
+                borderTopRightRadius: 3,
+              },
+              '& .MuiTab-root': {
+                minHeight: 52,
+                fontWeight: 800,
+                textTransform: 'none',
+                fontSize: 14,
+                transition: 'all 0.2s',
+              },
+            }}
+          >
+            <Tab value="Dine-In" label="Dine-In" />
+            <Tab value="PickUp" label="PickUp" />
+            <Tab value="Delivery" label="Delivery" />
+            <Tab value="Quick Bill" label="Fast Bill" />
+          </Tabs>
+          <Box sx={{ flex: 1, minHeight: 0 }}>
+            <OrderPanel />
+          </Box>
+      </Card>
+    </Box>
   )
 }
 

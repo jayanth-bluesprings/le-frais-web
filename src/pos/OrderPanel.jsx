@@ -12,8 +12,6 @@ import {
   useTheme,
   alpha,
   Paper,
-  Tabs,
-  Tab,
 } from '@mui/material'
 import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
@@ -28,6 +26,10 @@ function calcTotal(lines) {
   return lines.reduce((s, l) => s + l.price * l.qty, 0)
 }
 
+function calcItemCount(lines) {
+  return lines.reduce((s, l) => s + l.qty, 0)
+}
+
 export function OrderPanel() {
   const theme = useTheme()
   const activeTableId = usePosStore((s) => s.ui.activeTableId)
@@ -39,61 +41,19 @@ export function OrderPanel() {
   const settleOrder = usePosStore((s) => s.actions.settleOrder)
   
   const orderMode = usePosStore((s) => s.ui.orderMode)
-  const setOrderMode = usePosStore((s) => s.actions.setOrderMode)
-  const setPosView = usePosStore((s) => s.actions.setPosView)
-  const setActiveTable = usePosStore((s) => s.actions.setActiveTable)
-
-
   const table = useMemo(() => tables.find((t) => t.id === activeTableId), [tables, activeTableId])
   const order = useMemo(() => {
-    if (!table?.activeOrderId) return null
-    return orders.find((o) => o.id === table.activeOrderId) || null
-  }, [orders, table?.activeOrderId])
+    const activeOrderId = table?.activeOrderId
+    if (!activeOrderId) return null
+    return orders.find((o) => o.id === activeOrderId) || null
+  }, [orders, table])
 
   const [paymentMode, setPaymentMode] = useState('Cash')
-  const total = useMemo(() => calcTotal(order?.lines || []), [order?.lines])
-
-  const handleOrderModeChange = (newMode) => {
-    setOrderMode(newMode)
-    if (newMode === 'Dine-In') {
-      setPosView('tables')
-    } else {
-      setActiveTable(null) // Clear table focus for non-dine-in
-      setPosView('menu')
-    }
-  }
+  const total = useMemo(() => calcTotal(order?.lines || []), [order])
+  const itemCount = useMemo(() => calcItemCount(order?.lines || []), [order])
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {/* Top Navigation for Order Mode */}
-      <Tabs
-        value={orderMode}
-        onChange={(_, v) => handleOrderModeChange(v)}
-        variant="fullWidth"
-        sx={{
-          minHeight: 48,
-          borderBottom: '1px solid',
-          borderColor: 'divider',
-          '& .MuiTabs-indicator': {
-            height: 3,
-            borderTopLeftRadius: 3,
-            borderTopRightRadius: 3,
-          },
-          '& .MuiTab-root': {
-            minHeight: 48,
-            fontWeight: 800,
-            textTransform: 'none',
-            fontSize: 13,
-            transition: 'all 0.2s',
-          }
-        }}
-      >
-        <Tab value="Dine-In" label="Dine-In" />
-        <Tab value="PickUp" label="PickUp" />
-        <Tab value="Delivery" label="Delivery" />
-        <Tab value="Quick Bill" label="Fast Bill" />
-      </Tabs>
-      
       {/* Order Header */}
       <Box sx={{ p: 2.5, pb: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <Box 
@@ -114,7 +74,7 @@ export function OrderPanel() {
             {orderMode === 'Dine-In' ? table?.name || 'Select Table' : `${orderMode} Order`}
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            {order?.lines?.length || 0} items in cart
+            {itemCount} items in cart
           </Typography>
         </Box>
         {order?.status === 'running' ? (
@@ -162,61 +122,61 @@ export function OrderPanel() {
         ) : (
           <Stack spacing={1.5}>
             {order.lines.map((l) => (
-              <Paper
+              <Box
                 key={l.id}
-                elevation={0}
                 sx={{
-                  p: 1.5,
+                  p: 1.25,
                   borderRadius: 3,
+                  bgcolor: 'background.paper',
                   border: '1px solid',
                   borderColor: 'divider',
-                  transition: 'border-color 0.2s',
-                  '&:hover': { borderColor: 'primary.main' }
+                  transition: 'all 0.2s',
+                  '&:hover': { borderColor: 'primary.main', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }
                 }}
               >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography sx={{ fontWeight: 800, fontSize: 13 }} noWrap>
-                      {l.name}
-                    </Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: 'primary.main' }}>
-                      ₹{Number(l.price).toFixed(0)}
-                    </Typography>
-                  </Box>
+                <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 1 }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: 13, flex: 1, pr: 1, lineHeight: 1.2 }}>
+                    {l.name}
+                  </Typography>
+                  <Typography sx={{ fontWeight: 900, fontSize: 13, color: 'text.primary' }}>
+                    ₹{(l.price * l.qty).toFixed(0)}
+                  </Typography>
+                </Box>
+
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: 'primary.main', bgcolor: alpha(theme.palette.primary.main, 0.08), px: 1, py: 0.25, borderRadius: 1 }}>
+                    ₹{Number(l.price).toFixed(0)}
+                  </Typography>
                   
                   <Box 
                     sx={{ 
                       display: 'flex', 
                       alignItems: 'center', 
-                      bgcolor: alpha(theme.palette.divider, 0.4),
-                      borderRadius: 2,
+                      bgcolor: alpha(theme.palette.action.selected, 0.6),
+                      borderRadius: '10px',
                       p: 0.25
                     }}
                   >
                     <IconButton
                       size="small"
                       onClick={() => setLineQty(order.id, l.id, l.qty - 1)}
-                      sx={{ width: 24, height: 24 }}
+                      sx={{ width: 26, height: 26, color: 'text.secondary' }}
                     >
                       <RemoveRoundedIcon sx={{ fontSize: 16 }} />
                     </IconButton>
-                    <Typography sx={{ width: 24, textAlign: 'center', fontWeight: 900, fontSize: 12 }}>
+                    <Typography sx={{ width: 28, textAlign: 'center', fontWeight: 900, fontSize: 12 }}>
                       {l.qty}
                     </Typography>
                     <IconButton
                       size="small"
                       onClick={() => setLineQty(order.id, l.id, l.qty + 1)}
-                      sx={{ width: 24, height: 24 }}
+                      sx={{ width: 26, height: 26, color: 'primary.main' }}
                     >
                       <AddRoundedIcon sx={{ fontSize: 16 }} />
                     </IconButton>
                   </Box>
-                  
-                  <Typography sx={{ width: 70, textAlign: 'right', fontWeight: 900, fontSize: 14 }}>
-                    ₹{(l.price * l.qty).toFixed(0)}
-                  </Typography>
                 </Box>
-              </Paper>
+              </Box>
             ))}
           </Stack>
         )}
@@ -261,7 +221,7 @@ export function OrderPanel() {
             onClick={() => sendKot(order.id)}
             sx={{ borderRadius: 3, fontWeight: 800, textTransform: 'none', py: 1.25 }}
           >
-            Send KOT
+            Send to KDS
           </Button>
           <Button
             fullWidth

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { loadState, saveState } from '../data/storage.js'
+import { createOrder, updateOrderStatus } from '../data/api.js'
 
 function roundMoney(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100
@@ -18,7 +19,21 @@ function calcTotals(lines) {
   }
 }
 
+function generateUUID() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
 function newId(prefix) {
+  if (prefix === 'ord') {
+    if (typeof self !== 'undefined' && self.crypto && self.crypto.randomUUID) {
+      return self.crypto.randomUUID();
+    }
+    return generateUUID();
+  }
   return `${prefix}_${Math.random().toString(16).slice(2)}_${Date.now().toString(16)}`
 }
 
@@ -107,16 +122,21 @@ export const usePosStore = create((set, get) => ({
 
     addItemToActiveOrder(itemId) {
       const state = get()
-      const tableId = state.ui.activeTableId
+      const fallbackTableId = state.tables[0]?.id || null
+      const tableId = state.ui.activeTableId || fallbackTableId
       const table = state.tables.find((t) => t.id === tableId)
       if (!table) return
 
       const orderId = table.activeOrderId || state.actions.ensureRunningOrder(tableId)
       if (!orderId) return
-      const item = state.items.find((i) => i.id === itemId)
+      const freshState = get()
+      const item = freshState.items.find((i) => i.id === itemId)
       if (!item || !item.isActive) return
 
-      const next = structuredClone(state)
+      const next = cloneMutableState(freshState)
+      if (!next.ui.activeTableId && tableId) {
+        next.ui.activeTableId = tableId
+      }
       const order = next.orders.find((o) => o.id === orderId)
       if (!order) return
       const line = order.lines.find((l) => l.itemId === itemId)
@@ -138,7 +158,7 @@ export const usePosStore = create((set, get) => ({
     setLineQty(orderId, lineId, qty) {
       const nextQty = Math.max(0, Number(qty || 0))
       const state = get()
-      const next = structuredClone(state)
+      const next = cloneMutableState(state)
       const order = next.orders.find((o) => o.id === orderId)
       if (!order) return
       const idx = order.lines.findIndex((l) => l.id === lineId)
@@ -152,7 +172,7 @@ export const usePosStore = create((set, get) => ({
 
     sendKot(orderId) {
       const state = get()
-      const next = structuredClone(state)
+      const next = cloneMutableState(state)
       const order = next.orders.find((o) => o.id === orderId)
       if (!order) return
       if (order.lines.length === 0) return
@@ -167,13 +187,35 @@ export const usePosStore = create((set, get) => ({
         lines: order.lines.map((l) => ({ ...l })),
       })
       order.updatedAt = new Date().toISOString()
+      
+      // Sync to backend on KOT send
+      const itemsPayload = order.lines.map((l) => ({
+        itemId: l.itemId,
+        name: l.name,
+        price: l.price,
+        quantity: l.qty,
+        isVeg: true 
+      }))
+
+      const tableNumStr = order.tableName ? order.tableName.replace(/\D/g, '') : ''
+      const tableNumberInt = tableNumStr ? parseInt(tableNumStr, 10) : null
+
+      createOrder({
+        orderId: order.id,
+        orderType: order.type,
+        tableNumber: tableNumberInt,
+        customerName: order.customer?.name,
+        phone: order.customer?.phone,
+        items: itemsPayload
+      }).catch(console.error)
+
       saveState(stripUi(next))
       set(next)
     },
 
     settleOrder(orderId, paymentMode = 'Cash') {
       const state = get()
-      const next = structuredClone(state)
+      const next = cloneMutableState(state)
       const order = next.orders.find((o) => o.id === orderId)
       if (!order) return
       const totals = calcTotals(order.lines)
@@ -205,13 +247,37 @@ export const usePosStore = create((set, get) => ({
           activeOrderId: null,
         }
       }
+      
+      // Sync to backend and mark as COMPLETED
+      const itemsPayload = order.lines.map((l) => ({
+        itemId: l.itemId,
+        name: l.name,
+        price: l.price,
+        quantity: l.qty,
+        isVeg: true 
+      }))
+
+      const tableNumStr = order.tableName ? order.tableName.replace(/\D/g, '') : ''
+      const tableNumberInt = tableNumStr ? parseInt(tableNumStr, 10) : null
+
+      createOrder({
+        orderId: order.id,
+        orderType: order.type,
+        tableNumber: tableNumberInt,
+        customerName: order.customer?.name,
+        phone: order.customer?.phone,
+        items: itemsPayload
+      }).then((res) => {
+        updateOrderStatus(order.id, 'COMPLETED').catch(console.error)
+      }).catch(console.error)
+
       saveState(stripUi(next))
       set(next)
     },
 
     toggleItemActive(itemId) {
       const state = get()
-      const next = structuredClone(state)
+      const next = cloneMutableState(state)
       const idx = next.items.findIndex((i) => i.id === itemId)
       if (idx < 0) return
       next.items[idx].isActive = !next.items[idx].isActive
@@ -221,7 +287,7 @@ export const usePosStore = create((set, get) => ({
 
     upsertItem(partial) {
       const state = get()
-      const next = structuredClone(state)
+      const next = cloneMutableState(state)
       const itemId = partial?.id
       const now = new Date().toISOString()
 
@@ -251,5 +317,12 @@ export const usePosStore = create((set, get) => ({
 function stripUi(state) {
   const { ui, actions, ...persistable } = state
   return persistable
+}
+
+function cloneMutableState(state) {
+  return {
+    ...structuredClone(stripUi(state)),
+    ui: structuredClone(state.ui),
+  }
 }
 

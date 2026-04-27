@@ -44,136 +44,212 @@ function ItemCard({ item, activeOrder, setLineQty, onAdd }) {
   
   return (
     <Card 
-      variant="outlined" 
+      elevation={0}
       sx={{ 
-        height: '100%', 
+        width: '100%',
+        height: 380, 
+        display: 'flex',
+        flexDirection: 'column',
         overflow: 'hidden', 
-        transition: 'all 0.2s',
+        borderRadius: '24px',
+        bgcolor: 'background.paper',
+        border: '1px solid',
+        borderColor: qty > 0 ? 'primary.main' : 'divider',
+        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+        position: 'relative',
         opacity: item.isActive ? 1 : 0.6,
         filter: item.isActive ? 'none' : 'grayscale(1)',
-        pointerEvents: item.isActive ? 'auto' : 'none',
         '&:hover': {
-          transform: item.isActive ? 'translateY(-4px)' : 'none',
-          boxShadow: item.isActive ? `0 12px 24px -8px ${alpha(theme.palette.primary.main, 0.15)}` : 'none',
-          borderColor: item.isActive ? 'primary.main' : 'divider'
+          transform: item.isActive ? 'translateY(-8px)' : 'none',
+          boxShadow: item.isActive ? `0 20px 40px -12px ${alpha(theme.palette.primary.main, 0.2)}` : 'none',
+          borderColor: 'primary.main',
+          '& .item-image': {
+            transform: 'scale(1.1)',
+          }
         }
       }}
     >
-      <Box sx={{ position: 'relative' }}>
+      <Box sx={{ position: 'relative', height: 240, minHeight: 240, overflow: 'hidden' }}>
         <Box
+          className="item-image"
           sx={{
-            height: 120,
+            height: '100%',
+            width: '100%',
             bgcolor: alpha(theme.palette.primary.main, 0.04),
             backgroundImage: item.imageUrl ? `url(${item.imageUrl})` : 'none',
             backgroundSize: 'cover',
             backgroundPosition: 'center',
+            transition: 'transform 0.5s ease',
           }}
         />
+        
+        {/* Gradient Overlay for text readability if needed */}
+        <Box sx={{ 
+          position: 'absolute', 
+          bottom: 0, 
+          left: 0, 
+          right: 0, 
+          height: '40%', 
+          background: 'linear-gradient(to top, rgba(0,0,0,0.4), transparent)' 
+        }} />
+
         <Chip 
           label={item.isVeg ? 'VEG' : 'NON-VEG'} 
           size="small"
           sx={{ 
             position: 'absolute', 
-            top: 8, 
-            right: 8, 
-            height: 20, 
-            fontSize: 9, 
-            fontWeight: 900, 
-            bgcolor: alpha(item.isVeg ? '#10b981' : '#ef4444', 0.9),
+            top: 12, 
+            right: 12, 
+            height: 22, 
+            fontSize: 10, 
+            fontWeight: 800, 
+            bgcolor: item.isVeg ? '#10b981' : '#ef4444',
             color: '#fff',
-            backdropFilter: 'blur(4px)',
-            border: 'none'
+            boxShadow: '0 4px 8px rgba(0,0,0,0.15)',
+            border: 'none',
+            px: 0.5
           }} 
         />
+        
+        {qty > 0 && (
+          <Box sx={{ 
+            position: 'absolute', 
+            top: 12, 
+            left: 12,
+            bgcolor: 'primary.main',
+            color: '#fff',
+            width: 28,
+            height: 28,
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontWeight: 900,
+            fontSize: 14,
+            boxShadow: '0 4px 12px rgba(0,0,0,0.2)'
+          }}>
+            {qty}
+          </Box>
+        )}
+
         {!item.isActive && (
           <Box 
             sx={{ 
               position: 'absolute', 
-              top: '50%', 
-              left: '50%', 
-              transform: 'translate(-50%, -50%)',
-              bgcolor: 'background.paper',
-              px: 1.5,
-              py: 0.5,
-              borderRadius: 2,
-              border: '2px solid',
-              borderColor: 'error.main',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+              inset: 0,
+              bgcolor: 'rgba(255,255,255,0.7)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backdropFilter: 'blur(2px)'
             }}
           >
-            <Typography variant="caption" sx={{ fontWeight: 900, color: 'error.main', letterSpacing: '0.05em' }}>
+            <Typography variant="button" sx={{ fontWeight: 900, color: 'error.main', bgcolor: '#fff', px: 2, py: 0.5, borderRadius: 2, boxShadow: 2 }}>
               OUT OF STOCK
             </Typography>
           </Box>
         )}
       </Box>
       
-      <CardContent sx={{ p: 2, pb: '16px !important' }}>
+      <CardContent sx={{ p: '16px !important', display: 'flex', flexDirection: 'column', height: 140, minHeight: 140, overflow: 'hidden' }}>
         <Typography 
           variant="subtitle1" 
           sx={{ 
             fontWeight: 800, 
-            lineHeight: 1.2, 
-            mb: 0.5, 
-            height: 40, 
+            lineHeight: 1.3, 
+            color: 'text.primary',
+            height: 42, 
+            minHeight: 42,
             overflow: 'hidden',
             display: '-webkit-box',
             WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical'
+            WebkitBoxOrient: 'vertical',
+            fontSize: '1rem'
           }}
         >
           {item.name}
         </Typography>
         
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1 }}>
-          <Typography variant="h6" sx={{ fontWeight: 900, color: 'primary.main' }}>
-            ₹{Number(item.price).toFixed(0)}
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 98, minHeight: 98, flex: 0 }}>
+          <Box>
+            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: -0.5 }}>
+              Price
+            </Typography>
+            <Typography variant="h6" sx={{ fontWeight: 800, color: 'text.primary' }}>
+              ₹{Number(item.price).toFixed(0)}
+            </Typography>
+          </Box>
           
-          {qty > 0 && item.isActive ? (
-            <Box sx={{ 
-              display: 'flex', 
-              alignItems: 'center', 
-              bgcolor: 'primary.main', 
-              color: '#fff', 
-              borderRadius: 2, 
-              height: 36, 
-              overflow: 'hidden',
-              boxShadow: `0 4px 10px ${alpha(theme.palette.primary.main, 0.3)}`
-            }}>
-              <ButtonBase 
-                onClick={handleDecrement} 
-                sx={{ width: 36, height: 36, '&:hover': { bgcolor: 'primary.dark' }, transition: 'all 0.2s' }}
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: 'auto', minWidth: 0 }}>
+            {qty > 0 ? (
+              <Box sx={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                bgcolor: alpha(theme.palette.primary.main, 0.1), 
+                borderRadius: '12px', 
+                p: 0.5,
+                gap: 0.5,
+                height: 44,
+                minHeight: 44
+              }}>
+                <IconButton 
+                  size="small" 
+                  onClick={handleDecrement}
+                  sx={{ 
+                    bgcolor: 'background.paper', 
+                    color: 'primary.main',
+                    boxShadow: 1,
+                    width: 32,
+                    height: 32,
+                    flex: '0 0 auto',
+                    '&:hover': { bgcolor: 'primary.main', color: '#fff' }
+                  }}
+                >
+                  <RemoveRoundedIcon fontSize="small" />
+                </IconButton>
+                <Typography sx={{ fontWeight: 900, px: 1, color: 'primary.main', minWidth: 20, textAlign: 'center', flex: '0 0 auto' }}>
+                  {qty}
+                </Typography>
+                <IconButton 
+                  size="small" 
+                  onClick={handleIncrement}
+                  sx={{ 
+                    bgcolor: 'primary.main', 
+                    color: '#fff',
+                    boxShadow: 2,
+                    width: 32,
+                    height: 32,
+                    flex: '0 0 auto',
+                    '&:hover': { bgcolor: 'primary.dark' }
+                  }}
+                >
+                  <AddRoundedIcon fontSize="small" />
+                </IconButton>
+              </Box>
+            ) : (
+              <ButtonBase
+                onClick={handleIncrement}
+                disabled={!item.isActive}
+                sx={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: '14px',
+                  bgcolor: 'primary.main',
+                  color: '#fff',
+                  boxShadow: `0 8px 16px ${alpha(theme.palette.primary.main, 0.25)}`,
+                  transition: 'all 0.2s',
+                  flex: '0 0 auto',
+                  '&:hover': { 
+                    bgcolor: 'primary.dark', 
+                    transform: 'scale(1.05)',
+                    boxShadow: `0 12px 20px ${alpha(theme.palette.primary.main, 0.35)}`
+                  }
+                }}
               >
-                <RemoveRoundedIcon fontSize="small" />
+                <AddRoundedIcon />
               </ButtonBase>
-              <Typography sx={{ fontWeight: 900, px: 0.5, minWidth: 24, textAlign: 'center', fontSize: 14 }}>
-                {qty}
-              </Typography>
-              <ButtonBase 
-                onClick={handleIncrement} 
-                sx={{ width: 36, height: 36, '&:hover': { bgcolor: 'primary.dark' }, transition: 'all 0.2s' }}
-              >
-                <AddRoundedIcon fontSize="small" />
-              </ButtonBase>
-            </Box>
-          ) : (
-            <ButtonBase
-              onClick={handleIncrement}
-              disabled={!item.isActive}
-              sx={{
-                width: 36,
-                height: 36,
-                borderRadius: 2,
-                bgcolor: item.isActive ? 'primary.main' : 'action.disabledBackground',
-                color: item.isActive ? '#fff' : 'action.disabled',
-                transition: 'all 0.2s',
-                '&:hover': { bgcolor: item.isActive ? 'primary.dark' : 'action.disabledBackground', transform: item.isActive ? 'scale(1.1)' : 'none' }
-              }}
-            >
-              <AddRoundedIcon fontSize="small" />
-            </ButtonBase>
-          )}
+            )}
+          </Box>
         </Box>
       </CardContent>
     </Card>
@@ -181,7 +257,6 @@ function ItemCard({ item, activeOrder, setLineQty, onAdd }) {
 }
 
 export function MenuBrowser() {
-  const theme = useTheme()
   const categories = usePosStore((s) => s.categories)
   const items = usePosStore((s) => s.items)
   const activeCategoryId = usePosStore((s) => s.ui.activeCategoryId)
@@ -290,15 +365,17 @@ export function MenuBrowser() {
         </Box>
         
         <Box sx={{ flex: 1, overflow: 'auto', pr: 1 }}>
-          <Grid container spacing={2}>
+          <Grid container spacing={2.5} sx={{ width: '100%' }}>
             {visibleItems.map((item) => (
-              <Grid key={item.id} item xs={12} sm={6} md={4} xl={3}>
-                <ItemCard 
-                  item={item} 
-                  activeOrder={activeOrder}
-                  setLineQty={setLineQty}
-                  onAdd={() => addItem(item.id)} 
-                />
+              <Grid key={item.id} item xs={12} sm={6} md={4} sx={{ display: 'flex', justifyContent: 'stretch' }}>
+                <Box sx={{ width: '100%', display: 'flex', alignItems: 'stretch' }}>
+                  <ItemCard 
+                    item={item} 
+                    activeOrder={activeOrder}
+                    setLineQty={setLineQty}
+                    onAdd={() => addItem(item.id)} 
+                  />
+                </Box>
               </Grid>
             ))}
             {visibleItems.length === 0 && (

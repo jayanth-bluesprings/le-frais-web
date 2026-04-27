@@ -1,6 +1,6 @@
 import { addMinutes, subDays } from 'date-fns'
 
-export const STORAGE_KEY = 'masterpos:v1'
+export const STORAGE_KEY = 'masterpos:v2'
 
 function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(16).slice(2)}_${Date.now().toString(16)}`

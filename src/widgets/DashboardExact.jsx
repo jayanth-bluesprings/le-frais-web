@@ -17,6 +17,8 @@ import {
   Stack,
 } from '@mui/material'
 import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { fetchStats } from '../data/api.js'
 import {
   Area,
   AreaChart,
@@ -359,6 +361,12 @@ export function DashboardExact() {
   const theme = useTheme()
   const bills = usePosStore((s) => s.bills)
 
+  const { data: apiStats } = useQuery({
+    queryKey: ['stats'],
+    queryFn: fetchStats,
+    refetchInterval: 10000,
+  })
+
   const [range, setRange] = useState('14d')
   const { from, to } = useMemo(() => {
     const end = new Date()
@@ -370,19 +378,18 @@ export function DashboardExact() {
   const staticTopItems = useMemo(() => STATIC_TOP_ITEMS, [])
   const staticPayments = useMemo(() => STATIC_WEEK_PAYMENTS, [])
 
-  const today = new Date()
-  const todayBills = useMemo(() => bills.filter((b) => isSameDay(parseISO(b.createdAt), today)), [bills, today])
-  const offline = sum(todayBills.filter((b) => (b.paymentMode || '').toLowerCase() === 'cash'))
-  const digital = sum(todayBills.filter((b) => (b.paymentMode || '').toLowerCase() !== 'cash'))
+  // Use backend stats predominantly
+  const backendToday = apiStats?.today || {}
+  const backendAllTime = apiStats?.allTime || {}
 
   const stats = [
-    { title: 'Offline Sales', value: money(offline), icon: <StorefrontRoundedIcon fontSize="small" />, tone: 'primary' },
-    { title: 'Online Sales', value: money(0), icon: <PublicRoundedIcon fontSize="small" />, tone: 'secondary' },
-    { title: 'Digital Sales', value: money(digital), icon: <PaymentsRoundedIcon fontSize="small" />, tone: 'info' },
-    { title: 'Dine in', value: money(sum(todayBills.filter((b) => (b.type || '') === 'Dine In'))), icon: <LocalDiningRoundedIcon fontSize="small" />, tone: 'success' },
-    { title: 'Quick Bill', value: money(0), icon: <FlashOnRoundedIcon fontSize="small" />, tone: 'warning' },
-    { title: 'PickUp', value: money(sum(todayBills.filter((b) => (b.type || '') === 'Pickup'))), icon: <TakeoutDiningRoundedIcon fontSize="small" />, tone: 'primary' },
-    { title: 'Delivery', value: money(sum(todayBills.filter((b) => (b.type || '') === 'Delivery'))), icon: <DeliveryDiningRoundedIcon fontSize="small" />, tone: 'secondary' },
+    { title: 'Offline Sales', value: money(backendToday.dine_in_total || 0), icon: <StorefrontRoundedIcon fontSize="small" />, tone: 'primary' },
+    { title: 'Online Sales', value: money((backendToday.delivery_total || 0) + (backendToday.pickup_total || 0)), icon: <PublicRoundedIcon fontSize="small" />, tone: 'secondary' },
+    { title: 'Digital Sales', value: money(0), icon: <PaymentsRoundedIcon fontSize="small" />, tone: 'info' },
+    { title: 'Dine in', value: money(backendToday.dine_in_total || 0), icon: <LocalDiningRoundedIcon fontSize="small" />, tone: 'success' },
+    { title: 'Quick Bill', value: money(backendToday.quick_bill_total || 0), icon: <FlashOnRoundedIcon fontSize="small" />, tone: 'warning' },
+    { title: 'PickUp', value: money(backendToday.pickup_total || 0), icon: <TakeoutDiningRoundedIcon fontSize="small" />, tone: 'primary' },
+    { title: 'Delivery', value: money(backendToday.delivery_total || 0), icon: <DeliveryDiningRoundedIcon fontSize="small" />, tone: 'secondary' },
     { title: 'Cancelled Bill', value: money(0), icon: <CancelRoundedIcon fontSize="small" />, tone: 'error' },
   ]
 
@@ -427,22 +434,22 @@ export function DashboardExact() {
       {/* KPI Cards */}
       <Grid container spacing={3}>
         <Grid item xs={12} sm={6} md={3}>
-          <KpiCard title="Today's Sales" value={money(sum(todayBills))} hint="vs yesterday" trend={12.5} colorTone="primary" />
+          <KpiCard title="Today's Sales" value={money(backendToday.today_total || 0)} hint="Live backend data" trend={12.5} colorTone="primary" />
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
-          <KpiCard title="Total Bills" value={todayBills.length} hint="transactions" trend={4.2} colorTone="secondary" />
+          <KpiCard title="Total Bills" value={backendToday.today_count || 0} hint="transactions" trend={4.2} colorTone="secondary" />
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <KpiCard 
             title="Average Ticket" 
-            value={money(todayBills.length > 0 ? sum(todayBills) / todayBills.length : 0)} 
+            value={money(backendToday.today_count > 0 ? (backendToday.today_total / backendToday.today_count) : 0)} 
             hint="per order" 
             trend={-1.8} 
             colorTone="success" 
           />
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
-          <KpiCard title="Net Profit" value={money(sum(todayBills) * 0.42)} hint="estimated" trend={8.3} colorTone="warning" />
+          <KpiCard title="All-Time Revenue" value={money(backendAllTime.total_amount || 0)} hint="Total sales" trend={8.3} colorTone="warning" />
         </Grid>
       </Grid>
 

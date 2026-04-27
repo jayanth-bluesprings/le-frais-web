@@ -2,411 +2,385 @@ import {
   Box,
   Button,
   Chip,
-  Divider,
   Grid,
-  IconButton,
-  InputAdornment,
-  Paper,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  TextField,
   Typography,
   useTheme,
   alpha,
   Card,
-  CardContent,
-  Avatar,
-  Badge,
+  Stack,
+  Divider,
 } from '@mui/material'
-import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
-import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
-import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
 import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded'
-import PrintRoundedIcon from '@mui/icons-material/PrintRounded'
-import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
-import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord'
-import ShoppingCartRoundedIcon from '@mui/icons-material/ShoppingCartRounded'
-import { useMemo, useState } from 'react'
-import { format } from 'date-fns'
+import { useMemo, useState, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { fetchOrders, updateOrderStatus } from '../data/api.js'
 
-const ORDER_STATES = ['New', 'Running', 'Food Ready', 'Completed', 'Cancelled']
+// Import Google Font specifically for this page
+const link = document.createElement('link')
+link.href = 'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap'
+link.rel = 'stylesheet'
+document.head.appendChild(link)
 
-const PLATFORMS = [
-  { key: 'zomato', label: 'Zomato', color: '#e53935' },
-  { key: 'swiggy', label: 'Swiggy', color: '#f97316' },
-  { key: 'ondc', label: 'ONDC', color: '#16a34a' },
-  { key: 'smiles', label: 'Smiles', color: '#8b5cf6' },
-  { key: 'magic', label: 'MagicPin', color: '#06b6d4' },
-  { key: 'other', label: 'Other', color: '#64748b' },
-]
+const SERIF_FONT = '"Playfair Display", serif'
+const BG_COLOR = '#f9f8f4'
+const DARK_BROWN = '#33201c'
+const RED = '#b91c1c'
+const YELLOW = '#d97706'
+const GREEN = '#15803d'
 
-const MOCK_ORDERS = [
-  {
-    id: 'ORD-7712',
-    platform: 'zomato',
-    state: 'New',
-    customer: 'Rahul Khanna',
-    items: [
-      { name: 'Chicken Fried Momos', qty: 2, price: 120 },
-      { name: 'Blue Curacao', qty: 1, price: 110 },
-    ],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 'ORD-8109',
-    platform: 'swiggy',
-    state: 'Running',
-    customer: 'Priya Sharma',
-    items: [{ name: 'French Fries Plain', qty: 2, price: 80 }],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: 'ORD-9201',
-    platform: 'ondc',
-    state: 'Food Ready',
-    customer: 'Amit Singh',
-    items: [{ name: 'Paneer Tikka Roll', qty: 1, price: 180 }],
-    createdAt: new Date().toISOString(),
-  },
-]
-
-function calcAmount(items) {
-  return items.reduce((s, i) => s + i.qty * i.price, 0)
+const NEXT_STATE_MAP = {
+  'PLACED': { next: 'ACCEPTED', label: 'Accept Order' },
+  'ACCEPTED': { next: 'PREPARING', label: 'Start Preparing' },
+  'PREPARING': { next: 'READY', label: 'Mark as Ready' },
+  'READY': { next: 'COMPLETED', label: 'Complete Order' },
 }
 
-function PlatformBadge({ platformKey, active }) {
-  const p = PLATFORMS.find((x) => x.key === platformKey) || PLATFORMS[PLATFORMS.length - 1]
-  const theme = useTheme()
+function KitchenPulseCard({ activeOrders }) {
+  // Calculate average wait time
+  const now = new Date()
+  let avgWaitMins = 0
+  if (activeOrders.length > 0) {
+    const totalMins = activeOrders.reduce((sum, o) => {
+      const createdTime = o.created_at ? new Date(o.created_at) : now
+      return sum + Math.max(0, Math.floor((now - createdTime) / 60000))
+    }, 0)
+    avgWaitMins = (totalMins / activeOrders.length).toFixed(1)
+  }
+
+  // Determine volume status
+  let volumeStatus = 'Low Volume'
+  let barColor = GREEN
+  let fillPercent = '30%'
   
+  if (activeOrders.length > 8) {
+    volumeStatus = 'High Volume (Peak)'
+    barColor = RED
+    fillPercent = '95%'
+  } else if (activeOrders.length > 3) {
+    volumeStatus = 'Moderate Volume'
+    barColor = YELLOW
+    fillPercent = '65%'
+  }
+
   return (
-    <Box
-      sx={{
-        width: 48,
-        height: 48,
-        borderRadius: 3,
-        bgcolor: alpha(p.color, active ? 1 : 0.1),
-        color: active ? '#fff' : p.color,
-        display: 'grid',
-        placeItems: 'center',
-        fontWeight: 900,
-        fontSize: 18,
-        transition: 'all 0.2s',
-        border: active ? 'none' : `1px solid ${alpha(p.color, 0.2)}`,
-        boxShadow: active ? `0 8px 16px -4px ${alpha(p.color, 0.4)}` : 'none',
-        '&:hover': {
-          bgcolor: active ? p.color : alpha(p.color, 0.15),
-          transform: 'translateY(-2px)'
-        }
+    <Card 
+      elevation={0}
+      sx={{ 
+        bgcolor: DARK_BROWN,
+        color: '#fff',
+        borderRadius: '16px',
+        overflow: 'hidden',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column'
       }}
     >
-      {p.label.substring(0, 1).toUpperCase()}
-    </Box>
+      <Box sx={{ p: 3, flex: 1, position: 'relative', zIndex: 1 }}>
+        <Typography variant="h5" sx={{ fontFamily: SERIF_FONT, fontWeight: 700, mb: 4, letterSpacing: '0.02em' }}>
+          Kitchen Pulse
+        </Typography>
+
+        <Box sx={{ mb: 4 }}>
+          <Typography variant="caption" sx={{ color: alpha('#fff', 0.5), fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+            Current Load
+          </Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800, mt: 0.5 }}>
+            {volumeStatus}
+          </Typography>
+          <Box sx={{ height: 4, bgcolor: alpha('#fff', 0.1), mt: 1.5, borderRadius: '4px' }}>
+            <Box sx={{ height: '100%', width: fillPercent, bgcolor: barColor, borderRadius: '4px', transition: 'width 0.5s' }} />
+          </Box>
+        </Box>
+
+        <Box sx={{ mb: 4 }}>
+          <Typography variant="caption" sx={{ color: alpha('#fff', 0.5), fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+            Avg. Ticket Time
+          </Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800, mt: 0.5 }}>
+            {avgWaitMins} Minutes
+          </Typography>
+        </Box>
+
+        <Box>
+          <Typography variant="caption" sx={{ color: alpha('#fff', 0.5), fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+            Active Orders
+          </Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800, mt: 0.5 }}>
+            {activeOrders.length} in Queue
+          </Typography>
+        </Box>
+      </Box>
+
+      {/* Background Image / Texture at bottom */}
+      <Box 
+        sx={{ 
+          height: 120, 
+          width: '100%', 
+          backgroundImage: 'url(https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&q=80&w=400&h=200)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          opacity: 0.3
+        }} 
+      />
+    </Card>
+  )
+}
+
+function OrderCard({ order, onAction }) {
+  const [now, setNow] = useState(new Date())
+  
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const createdTime = order.created_at ? new Date(order.created_at) : now
+  const elapsedMins = Math.max(0, Math.floor((now - createdTime) / 60000))
+  
+  let urgencyColor = GREEN
+  if (elapsedMins > 15) urgencyColor = RED
+  else if (elapsedMins > 8) urgencyColor = YELLOW
+
+  const isUrgent = elapsedMins > 15
+  const btnColor = isUrgent ? RED : DARK_BROWN
+  const formatTime = (mins) => {
+    const h = Math.floor(mins / 60).toString().padStart(2, '0')
+    const m = (mins % 60).toString().padStart(2, '0')
+    return `${h}:${m}`
+  }
+
+  const { next, label } = NEXT_STATE_MAP[order.status] || { next: null, label: 'Unknown' }
+
+  return (
+    <Card 
+      elevation={0}
+      sx={{ 
+        bgcolor: '#fff', 
+        borderRadius: '16px', 
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        position: 'relative',
+        boxShadow: '0 8px 24px rgba(0,0,0,0.04)',
+        border: '1px solid',
+        borderColor: alpha('#000', 0.05),
+        borderLeft: `4px solid ${urgencyColor}`,
+        overflow: 'visible'
+      }}
+    >
+      <Box sx={{ p: 3, flex: 1, display: 'flex', flexDirection: 'column' }}>
+        {/* Card Header */}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3 }}>
+          <Box>
+            <Typography variant="h6" sx={{ fontFamily: SERIF_FONT, fontWeight: 700, color: DARK_BROWN, letterSpacing: '0.02em', mb: 0.5, fontSize: '1.1rem' }}>
+              #{order.id.split('-')[0].toUpperCase()}
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, display: 'block', mb: 1 }}>
+              {order.table_number ? `Table ${order.table_number}` : (order.order_type || 'Takeaway')} 
+              {order.customer_name ? ` • ${order.customer_name}` : ''}
+            </Typography>
+          </Box>
+          <Chip 
+            icon={<AccessTimeRoundedIcon style={{ fontSize: 14 }} />}
+            label={formatTime(elapsedMins)}
+            size="small"
+            sx={{ 
+              bgcolor: alpha(urgencyColor, 0.1), 
+              color: urgencyColor, 
+              fontWeight: 800, 
+              fontFamily: 'monospace',
+              fontSize: 13,
+              height: 28,
+              '& .MuiChip-icon': { color: urgencyColor }
+            }}
+          />
+        </Box>
+
+        {/* Items List */}
+        <Stack spacing={2} sx={{ mb: 4, flex: 1 }}>
+          {(order.items || []).map((item, idx) => (
+            <Box key={idx} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <Box sx={{ display: 'flex', gap: 1.5 }}>
+                <Typography sx={{ fontWeight: 800, color: DARK_BROWN, width: 24 }}>{item.quantity}x</Typography>
+                <Typography sx={{ fontWeight: 700, color: '#444' }}>{item.name}</Typography>
+              </Box>
+              {item.isVeg && (
+                <Typography variant="caption" sx={{ color: 'success.main', fontWeight: 700, mt: 0.25, ml: 1 }}>
+                  Veg
+                </Typography>
+              )}
+            </Box>
+          ))}
+          {order.notes && (
+            <Box sx={{ borderLeft: `2px solid #f59e0b`, pl: 1.5, mt: 2 }}>
+              <Typography variant="caption" sx={{ color: '#d97706', fontWeight: 600, fontStyle: 'italic' }}>
+                Note: {order.notes}
+              </Typography>
+            </Box>
+          )}
+        </Stack>
+
+        {/* Action Button */}
+        <Button
+          fullWidth
+          variant="contained"
+          onClick={() => next && onAction(order.id, next)}
+          disabled={!next}
+          sx={{ 
+            bgcolor: btnColor,
+            color: '#fff',
+            borderRadius: '8px',
+            py: 1.5,
+            fontWeight: 700,
+            textTransform: 'none',
+            fontSize: 15,
+            boxShadow: `0 4px 12px ${alpha(btnColor, 0.2)}`,
+            '&:hover': {
+              bgcolor: alpha(btnColor, 0.9),
+              boxShadow: `0 6px 16px ${alpha(btnColor, 0.3)}`,
+            }
+          }}
+        >
+          {label}
+        </Button>
+      </Box>
+    </Card>
   )
 }
 
 export function OnlineOrdersPage() {
-  const theme = useTheme()
-  const [stateFilter, setStateFilter] = useState('New')
-  const [platformFilter, setPlatformFilter] = useState('all')
-  const [search, setSearch] = useState('')
-  const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
-  const [selectedId, setSelectedId] = useState(null)
+  const queryClient = useQueryClient()
+  const [stationFilter, setStationFilter] = useState('All Stations')
 
-  const orders = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return MOCK_ORDERS.filter((o) => (stateFilter ? o.state === stateFilter : true))
-      .filter((o) => (platformFilter === 'all' ? true : o.platform === platformFilter))
-      .filter((o) => (!q ? true : o.customer.toLowerCase().includes(q) || o.id.toLowerCase().includes(q)))
-      .filter((o) => format(new Date(o.createdAt), 'yyyy-MM-dd') === date)
-  }, [stateFilter, platformFilter, search, date])
+  const { data: allOrders = [], isLoading } = useQuery({
+    queryKey: ['orders'],
+    queryFn: fetchOrders,
+    refetchInterval: 5000,
+  })
 
-  const selected = useMemo(() => {
-    return orders.find((o) => o.id === selectedId) || orders[0] || null
-  }, [orders, selectedId])
+  const processMutation = useMutation({
+    mutationFn: ({ id, status }) => updateOrderStatus(id, status),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+    }
+  })
+
+  // Filter out completed and cancelled orders for KDS
+  const activeOrders = useMemo(() => {
+    return allOrders.filter(o => !['COMPLETED', 'CANCELLED'].includes(o.status))
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+  }, [allOrders])
+
+  const overdueCount = activeOrders.filter(o => {
+    const mins = Math.floor((new Date() - new Date(o.created_at)) / 60000)
+    return mins > 15
+  }).length
+
+  const completedCount = allOrders.filter(o => o.status === 'COMPLETED').length
+
+  const handleAction = (id, status) => {
+    processMutation.mutate({ id, status })
+  }
+
+  // Audio & Notification Logic
+  const prevCount = useMemo(() => ({ current: activeOrders.length }), [])
+  const [audioEnabled, setAudioEnabled] = useState(false)
+
+  useEffect(() => {
+    if (activeOrders.length > prevCount.current) {
+      // New order detected!
+      if (audioEnabled) {
+        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3')
+        audio.play().catch(e => console.log('Audio play blocked:', e))
+      }
+      // You could also trigger a browser notification here if desired
+    }
+    prevCount.current = activeOrders.length
+  }, [activeOrders.length, audioEnabled])
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 300px) 1fr minmax(380px, 420px)', gap: 3, height: 'calc(100vh - 120px)' }}>
-      {/* Left Column: Command Center Filters */}
-      <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ p: 2.5 }}>
-          <Button
-            fullWidth
-            variant="contained"
-            startIcon={<SettingsRoundedIcon />}
-            sx={{ borderRadius: 3, fontWeight: 800, textTransform: 'none', py: 1.25 }}
-          >
-            Terminal Settings
-          </Button>
-          
-          <Box sx={{ mt: 3, p: 2, borderRadius: 3, bgcolor: alpha(theme.palette.error.main, 0.05), border: `1px solid ${alpha(theme.palette.error.main, 0.1)}` }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-              <AccessTimeRoundedIcon color="error" sx={{ fontSize: 18 }} />
-              <Typography sx={{ fontWeight: 900, color: 'error.main', letterSpacing: '0.1em' }}>RETRY IN</Typography>
-            </Box>
-            <Typography variant="h4" sx={{ fontWeight: 900, color: 'error.main', fontVariantNumeric: 'tabular-nums' }}>
-              00:00:42
+    <Box sx={{ bgcolor: BG_COLOR, minHeight: 'calc(100vh - 64px)', p: { xs: 2, md: 4 }, m: -3 }}>
+      
+      {/* Header Section */}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', mb: 5, gap: 2 }}>
+        <Box>
+          <Typography variant="h4" sx={{ fontFamily: SERIF_FONT, fontWeight: 700, color: DARK_BROWN, mb: 1, fontSize: '2rem' }}>
+            J1. Kitchen Display (KDS)
+          </Typography>
+          <Stack direction="row" spacing={3} alignItems="center">
+            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <CheckCircleRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} /> {completedCount} Completed
             </Typography>
-          </Box>
-        </Box>
-        
-        <Divider />
-        
-        <Box sx={{ p: 2.5, flex: 1, overflow: 'auto' }}>
-          <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 2, display: 'block' }}>
-            Filter by status
-          </Typography>
-          <Stack spacing={1}>
-            {ORDER_STATES.map((s) => (
-              <Button
-                key={s}
-                fullWidth
-                variant={s === stateFilter ? 'contained' : 'text'}
-                onClick={() => setStateFilter(s)}
-                sx={{
-                  justifyContent: 'flex-start',
-                  textTransform: 'none',
-                  borderRadius: 2.5,
-                  fontWeight: 700,
-                  px: 2,
-                  py: 1,
-                  bgcolor: s === stateFilter ? 'primary.main' : 'transparent',
-                  color: s === stateFilter ? 'primary.contrastText' : 'text.secondary',
-                  '&:hover': { bgcolor: s === stateFilter ? 'primary.dark' : alpha(theme.palette.primary.main, 0.05) }
-                }}
-              >
-                {s}
-              </Button>
-            ))}
+            <Typography variant="body2" sx={{ color: RED, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <AccessTimeRoundedIcon fontSize="small" sx={{ color: RED }} /> {overdueCount} Overdue
+            </Typography>
+            <Chip 
+              label={audioEnabled ? "Sound On" : "Sound Off"} 
+              onClick={() => setAudioEnabled(!audioEnabled)}
+              color={audioEnabled ? "success" : "default"}
+              size="small"
+              variant={audioEnabled ? "filled" : "outlined"}
+              sx={{ fontWeight: 800, ml: 2, cursor: 'pointer' }}
+            />
           </Stack>
-
-          <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mt: 4, mb: 2, display: 'block' }}>
-            Filter by platform
-          </Typography>
-          <Grid container spacing={1.5}>
-            {PLATFORMS.map((p) => (
-              <Grid item xs={4} key={p.key}>
-                <IconButton 
-                  onClick={() => setPlatformFilter(p.key === platformFilter ? 'all' : p.key)}
-                  sx={{ p: 0, borderRadius: 3 }}
-                >
-                  <PlatformBadge platformKey={p.key} active={platformFilter === p.key} />
-                </IconButton>
-              </Grid>
-            ))}
-          </Grid>
-        </Box>
-      </Card>
-
-      {/* Middle Column: Active Order Queue */}
-      <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ p: 2.5, display: 'flex', gap: 2 }}>
-          <TextField
-            size="small"
-            fullWidth
-            placeholder="Search active orders..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRoundedIcon fontSize="small" color="action" />
-                </InputAdornment>
-              ),
-              sx: { borderRadius: 3, bgcolor: 'background.default' }
-            }}
-          />
-          <TextField
-            size="small"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            sx={{ width: 160, '& .MuiOutlinedInput-root': { borderRadius: 3, bgcolor: 'background.default' } }}
-          />
-        </Box>
-        <Divider />
-
-        <Box sx={{ flex: 1, overflow: 'auto', p: 2.5, bgcolor: alpha(theme.palette.background.default, 0.5) }}>
-          {orders.length === 0 ? (
-            <Box sx={{ height: '100%', display: 'grid', placeItems: 'center', opacity: 0.5 }}>
-              <Box sx={{ textAlign: 'center' }}>
-                <Avatar sx={{ width: 80, height: 80, mx: 'auto', mb: 2, bgcolor: 'divider' }}>
-                  <ShoppingCartRoundedIcon sx={{ fontSize: 32, color: 'text.secondary' }} />
-                </Avatar>
-                <Typography variant="h6" sx={{ fontWeight: 800 }}>No Orders Found</Typography>
-                <Typography variant="body2">No active orders matching your current filters.</Typography>
-              </Box>
-            </Box>
-          ) : (
-            <Stack spacing={2}>
-              {orders.map((o) => {
-                const isActive = o.id === selected?.id
-                const platform = PLATFORMS.find(p => p.key === o.platform)
-                return (
-                  <Button
-                    key={o.id}
-                    onClick={() => setSelectedId(o.id)}
-                    sx={{
-                      p: 0,
-                      display: 'block',
-                      textAlign: 'left',
-                      textTransform: 'none',
-                      borderRadius: 4,
-                      overflow: 'hidden',
-                      transition: 'all 0.2s',
-                      bgcolor: isActive ? 'background.paper' : 'transparent',
-                      border: '2px solid',
-                      borderColor: isActive ? 'primary.main' : 'transparent',
-                      boxShadow: isActive ? `0 12px 24px -8px ${alpha(theme.palette.primary.main, 0.2)}` : 'none',
-                      '&:hover': { bgcolor: isActive ? 'background.paper' : alpha(theme.palette.primary.main, 0.02) }
-                    }}
-                  >
-                    <Paper elevation={0} sx={{ p: 2, bgcolor: 'transparent' }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                        <PlatformBadge platformKey={o.platform} active />
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                            <Typography sx={{ fontWeight: 900, fontSize: 16 }}>{o.customer}</Typography>
-                            <Chip 
-                              label={o.state} 
-                              size="small" 
-                              sx={{ 
-                                height: 20, 
-                                fontSize: 10, 
-                                fontWeight: 900, 
-                                bgcolor: alpha(platform.color, 0.1), 
-                                color: platform.color,
-                                border: 'none'
-                              }} 
-                            />
-                          </Box>
-                          <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            {o.id} • {format(new Date(o.createdAt), 'dd MMM, h:mm a')}
-                          </Typography>
-                        </Box>
-                        <Box sx={{ textAlign: 'right' }}>
-                          <Typography sx={{ fontWeight: 900, fontSize: 18, color: 'primary.main' }}>
-                            ₹{calcAmount(o.items).toFixed(2)}
-                          </Typography>
-                          <Typography variant="caption" sx={{ fontWeight: 800, color: 'success.main' }}>PAID</Typography>
-                        </Box>
-                      </Box>
-                    </Paper>
-                  </Button>
-                )
-              })}
-            </Stack>
-          )}
-        </Box>
-      </Card>
-
-      {/* Right Column: Order Details & Controls */}
-      <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ p: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 900 }}>Order Details</Typography>
-            <Typography variant="caption" color="text.secondary">Review items and take action</Typography>
-          </Box>
-          <IconButton sx={{ borderRadius: 2, bgcolor: alpha(theme.palette.primary.main, 0.05) }}>
-            <TuneRoundedIcon fontSize="small" />
-          </IconButton>
-        </Box>
-        <Divider />
-
-        <Box sx={{ flex: 1, overflow: 'auto', p: 2.5 }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ fontWeight: 800, color: 'text.secondary', border: 'none' }}>ITEM</TableCell>
-                <TableCell align="center" sx={{ fontWeight: 800, color: 'text.secondary', border: 'none' }}>QTY</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 800, color: 'text.secondary', border: 'none' }}>AMT</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {(selected?.items || []).map((it) => (
-                <TableRow key={it.name}>
-                  <TableCell sx={{ fontWeight: 700, py: 1.5 }}>{it.name}</TableCell>
-                  <TableCell align="center" sx={{ fontWeight: 700 }}>{it.qty}</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 900 }}>₹{(it.qty * it.price).toFixed(0)}</TableCell>
-                </TableRow>
-              ))}
-              {!selected && (
-                <TableRow>
-                  <TableCell colSpan={3} sx={{ py: 10, textAlign: 'center', color: 'text.secondary' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>Select an order from the queue</Typography>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
         </Box>
 
-        <Divider />
-        
-        <Box sx={{ p: 2.5, bgcolor: alpha(theme.palette.background.default, 0.5) }}>
-          <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.1em', mb: 1.5, display: 'block' }}>
-            Order Lifecycle
-          </Typography>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
-            {['Prep', 'Ready', 'Dispatch', 'Done'].map((step, idx) => (
-              <Box key={step} sx={{ textAlign: 'center', flex: 1 }}>
-                <Box 
-                  sx={{ 
-                    width: 32, 
-                    height: 32, 
-                    borderRadius: '50%', 
-                    mx: 'auto', 
-                    mb: 1, 
-                    display: 'grid', 
-                    placeItems: 'center',
-                    bgcolor: idx < 2 ? 'primary.main' : 'divider',
-                    color: idx < 2 ? '#fff' : 'text.disabled'
-                  }}
-                >
-                  <CheckCircleRoundedIcon sx={{ fontSize: 18 }} />
-                </Box>
-                <Typography variant="caption" sx={{ fontWeight: 800, color: idx < 2 ? 'text.primary' : 'text.disabled' }}>{step}</Typography>
-              </Box>
-            ))}
-          </Box>
-
-          <Stack spacing={1.5}>
+        <Stack direction="row" spacing={1} sx={{ mt: { xs: 2, sm: 0 } }}>
+          {['All Stations', 'Main Kitchen', 'Pastry'].map((station) => (
             <Button
-              fullWidth
-              variant="contained"
-              disabled={!selected}
-              sx={{ borderRadius: 3, fontWeight: 800, textTransform: 'none', py: 1.5 }}
+              key={station}
+              onClick={() => setStationFilter(station)}
+              sx={{
+                borderRadius: '24px',
+                px: 2.5,
+                py: 0.75,
+                textTransform: 'none',
+                fontWeight: 700,
+                color: stationFilter === station ? '#fff' : DARK_BROWN,
+                bgcolor: stationFilter === station ? DARK_BROWN : alpha(DARK_BROWN, 0.08),
+                '&:hover': {
+                  bgcolor: stationFilter === station ? DARK_BROWN : alpha(DARK_BROWN, 0.12),
+                }
+              }}
             >
-              Acknowledge & Process Order
+              {station}
             </Button>
-            <Stack direction="row" spacing={1.5}>
-              <Button
-                fullWidth
-                variant="outlined"
-                startIcon={<PrintRoundedIcon />}
-                disabled={!selected}
-                sx={{ borderRadius: 3, fontWeight: 800, textTransform: 'none', py: 1 }}
-              >
-                KOT
-              </Button>
-              <Button
-                fullWidth
-                variant="outlined"
-                startIcon={<ReceiptLongRoundedIcon />}
-                disabled={!selected}
-                sx={{ borderRadius: 3, fontWeight: 800, textTransform: 'none', py: 1 }}
-              >
-                Invoices
-              </Button>
-            </Stack>
-          </Stack>
+          ))}
+        </Stack>
+      </Box>
+
+      {/* Grid Layout */}
+      {isLoading ? (
+        <Typography variant="h6" sx={{ textAlign: 'center', mt: 10, color: 'text.secondary', fontWeight: 700 }}>
+          Loading kitchen queue...
+        </Typography>
+      ) : activeOrders.length === 0 ? (
+        <Box sx={{ textAlign: 'center', mt: 10 }}>
+          <Typography variant="h5" sx={{ fontFamily: SERIF_FONT, color: DARK_BROWN, mb: 1 }}>
+            All caught up!
+          </Typography>
+          <Typography sx={{ color: 'text.secondary', fontWeight: 600 }}>
+            No active orders in the queue right now.
+          </Typography>
         </Box>
-      </Card>
+      ) : (
+        <Grid container spacing={3}>
+          {/* We will inject the Pulse Card as the first or second item in the grid, as in the design */}
+          <Grid item xs={12} sm={6} md={4} lg={3}>
+             <KitchenPulseCard activeOrders={activeOrders} />
+          </Grid>
+          
+          {activeOrders.map(order => (
+            <Grid item xs={12} sm={6} md={4} lg={3} key={order.id}>
+              <OrderCard order={order} onAction={handleAction} />
+            </Grid>
+          ))}
+        </Grid>
+      )}
+
     </Box>
   )
 }
+
 

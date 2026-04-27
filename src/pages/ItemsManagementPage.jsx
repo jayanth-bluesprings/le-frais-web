@@ -225,6 +225,9 @@ export function ItemsManagementPage() {
             <Grid key={i.id} item xs={12} sm={6} lg={4} xl={3}>
               <Card 
                 sx={{ 
+                  height: 340,
+                  display: 'flex',
+                  flexDirection: 'column',
                   borderRadius: 4, 
                   overflow: 'hidden', 
                   transition: 'all 0.2s',
@@ -271,22 +274,22 @@ export function ItemsManagementPage() {
                     />
                   </Box>
                 </Box>
-                <CardContent sx={{ p: 2.5 }}>
+                <CardContent sx={{ p: 2.5, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1.5 }}>
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography sx={{ fontWeight: 900, fontSize: 18 }} noWrap>
+                      <Typography sx={{ fontWeight: 900, fontSize: 18, height: 28, overflow: 'hidden' }} noWrap title={i.name}>
                         {i.name}
                       </Typography>
                       <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary', textTransform: 'uppercase' }}>
                         {category?.name || 'Uncategorized'}
                       </Typography>
                     </Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: 20, color: 'primary.main' }}>
+                    <Typography sx={{ fontWeight: 900, fontSize: 20, color: 'primary.main', whiteSpace: 'nowrap' }}>
                       ₹{Number(i.price).toFixed(0)}
                     </Typography>
                   </Box>
 
-                  <Divider sx={{ my: 2, borderStyle: 'dashed' }} />
+                  <Divider sx={{ mt: 'auto', mb: 2, borderStyle: 'dashed' }} />
 
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Stack direction="row" spacing={1} alignItems="center">
