@@ -31,7 +31,7 @@ export function PosPage() {
   return (
     <Box
       sx={{
-        height: 'calc(100vh - 120px)',
+        height: '100%',
         display: 'flex',
         gap: 3,
         flexDirection: { xs: 'column', sm: 'row' },
@@ -52,7 +52,7 @@ export function PosPage() {
             <Box>
               <Typography variant="h6" sx={{ fontWeight: 900, letterSpacing: '-0.02em' }}>{title}</Typography>
               <Typography variant="caption" color="text.secondary">
-                {posView === 'tables'
+                {orderMode === 'Dine-In' && posView === 'tables'
                   ? 'Overview of all dining tables and their current status'
                   : 'Browse and add items to the current active order'}
               </Typography>
@@ -85,7 +85,7 @@ export function PosPage() {
             </Stack>
           </Box>
           
-          <Box sx={{ flex: 1, overflow: 'hidden', p: 3 }}>
+          <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', p: 3, display: 'flex', flexDirection: 'column' }}>
             {posView === 'tables' ? <TablesBoard /> : <MenuBrowser />}
           </Box>
       </Card>
@@ -127,7 +127,7 @@ export function PosPage() {
             <Tab value="Delivery" label="Delivery" />
             <Tab value="Quick Bill" label="Fast Bill" />
           </Tabs>
-          <Box sx={{ flex: 1, minHeight: 0 }}>
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <OrderPanel />
           </Box>
       </Card>

@@ -145,7 +145,7 @@ export function OperationsPage() {
       <Box>
         <SectionTitle>Menu & Catalog</SectionTitle>
         <Grid container spacing={3}>
-          <Grid item xs={12} md={6} lg={4}>
+          <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
               title="Items Management"
               subtitle="Configure pricing & categories"
@@ -159,7 +159,7 @@ export function OperationsPage() {
       <Box>
         <SectionTitle>Account Settlements</SectionTitle>
         <Grid container spacing={3}>
-          <Grid item xs={12} md={6} lg={4}>
+          <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
               title="Close Day"
               subtitle="Shift started 18:24 yesterday"
@@ -167,7 +167,7 @@ export function OperationsPage() {
               onClick={() => setToast('Day closed successfully')}
             />
           </Grid>
-          <Grid item xs={12} md={6} lg={4}>
+          <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
               title="Shift Reconciliation"
               subtitle="Audit current register balance"
@@ -175,7 +175,7 @@ export function OperationsPage() {
               onClick={() => setToast('Shift audited')}
             />
           </Grid>
-          <Grid item xs={12} md={6} lg={4}>
+          <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
               title="Expense Ledger"
               subtitle="File and track petty cash"
@@ -189,7 +189,7 @@ export function OperationsPage() {
       <Box>
         <SectionTitle>Customer Relationship</SectionTitle>
         <Grid container spacing={3}>
-          <Grid item xs={12} md={6} lg={4}>
+          <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
               title="Patron Database"
               subtitle="Customer history & preferences"
@@ -197,7 +197,7 @@ export function OperationsPage() {
               onClick={() => setToast('CRM database loaded')}
             />
           </Grid>
-          <Grid item xs={12} md={6} lg={4}>
+          <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
               title="Credits & Wallets"
               subtitle="Prepaid balance management"
@@ -205,7 +205,7 @@ export function OperationsPage() {
               onClick={() => setToast('Wallet protocols active')}
             />
           </Grid>
-          <Grid item xs={12} md={6} lg={4}>
+          <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
               title="Staff Permissions"
               subtitle="Access control & hierarchy"

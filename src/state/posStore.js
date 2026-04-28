@@ -203,6 +203,7 @@ export const usePosStore = create((set, get) => ({
       createOrder({
         orderId: order.id,
         orderType: order.type,
+        tableName: order.tableName || null,
         tableNumber: tableNumberInt,
         customerName: order.customer?.name,
         phone: order.customer?.phone,
@@ -213,7 +214,7 @@ export const usePosStore = create((set, get) => ({
       set(next)
     },
 
-    settleOrder(orderId, paymentMode = 'Cash') {
+    settleOrder(orderId, paymentMode = 'Cash', customerOverride = null) {
       const state = get()
       const next = cloneMutableState(state)
       const order = next.orders.find((o) => o.id === orderId)
@@ -228,8 +229,8 @@ export const usePosStore = create((set, get) => ({
         tableName: order.tableName,
         type: order.type,
         status: 'Fulfilled',
-        customerName: order.customer?.name || 'Walk-in',
-        phone: order.customer?.phone || '',
+        customerName: customerOverride?.name || order.customer?.name || 'Walk-in',
+        phone: customerOverride?.phone || order.customer?.phone || '',
         paymentMode,
         amount: totals.total,
         discount: totals.discount,
@@ -263,11 +264,12 @@ export const usePosStore = create((set, get) => ({
       createOrder({
         orderId: order.id,
         orderType: order.type,
+        tableName: order.tableName || null,
         tableNumber: tableNumberInt,
         customerName: order.customer?.name,
         phone: order.customer?.phone,
         items: itemsPayload
-      }).then((res) => {
+      }).then(() => {
         updateOrderStatus(order.id, 'COMPLETED').catch(console.error)
       }).catch(console.error)
 

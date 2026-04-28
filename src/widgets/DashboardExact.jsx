@@ -154,11 +154,11 @@ function KpiCard({ title, value, hint, trend, colorTone = 'primary' }) {
         </Stack>
         
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2 }}>
-          <Chip 
-            label={`${trend > 0 ? '+' : ''}${trend}%`} 
-            size="small" 
-            color="success" 
-            sx={{ fontWeight: 800, height: 20, fontSize: 11 }} 
+          <Chip
+            label={`${trend > 0 ? '+' : ''}${trend}%`}
+            size="small"
+            color={trend >= 0 ? 'success' : 'error'}
+            sx={{ fontWeight: 800, height: 20, fontSize: 11 }}
           />
           <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
             {hint}
@@ -433,22 +433,22 @@ export function DashboardExact() {
 
       {/* KPI Cards */}
       <Grid container spacing={3}>
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <KpiCard title="Today's Sales" value={money(backendToday.today_total || 0)} hint="Live backend data" trend={12.5} colorTone="primary" />
         </Grid>
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <KpiCard title="Total Bills" value={backendToday.today_count || 0} hint="transactions" trend={4.2} colorTone="secondary" />
         </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <KpiCard 
-            title="Average Ticket" 
-            value={money(backendToday.today_count > 0 ? (backendToday.today_total / backendToday.today_count) : 0)} 
-            hint="per order" 
-            trend={-1.8} 
-            colorTone="success" 
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <KpiCard
+            title="Average Ticket"
+            value={money(backendToday.today_count > 0 ? (backendToday.today_total / backendToday.today_count) : 0)}
+            hint="per order"
+            trend={-1.8}
+            colorTone="success"
           />
         </Grid>
-        <Grid item xs={12} sm={6} md={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <KpiCard title="All-Time Revenue" value={money(backendAllTime.total_amount || 0)} hint="Total sales" trend={8.3} colorTone="warning" />
         </Grid>
       </Grid>
@@ -462,7 +462,7 @@ export function DashboardExact() {
         <CardContent>
           <Grid container spacing={2}>
             {stats.map((s) => (
-              <Grid key={s.title} item xs={12} sm={6} md={3}>
+              <Grid key={s.title} size={{ xs: 12, sm: 6, md: 3 }}>
                 <StatTile {...s} />
               </Grid>
             ))}
@@ -472,13 +472,13 @@ export function DashboardExact() {
 
       {/* Main Charts Row */}
       <Grid container spacing={3} alignItems="stretch">
-        <Grid item xs={12} lg={3}>
+        <Grid size={{ xs: 12, lg: 3 }}>
           <SalesAnalysis series={staticSeries} paymentSplit={staticPayments} />
         </Grid>
-        <Grid item xs={12} lg={3}>
+        <Grid size={{ xs: 12, lg: 3 }}>
           <TopItemsCard topItems={staticTopItems} />
         </Grid>
-        <Grid item xs={12} lg={6}>
+        <Grid size={{ xs: 12, lg: 6 }}>
           <RevenueTrendCard series={staticSeries} />
         </Grid>
       </Grid>

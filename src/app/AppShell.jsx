@@ -25,17 +25,16 @@ import AssessmentRoundedIcon from '@mui/icons-material/AssessmentRounded'
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded'
 import WifiRoundedIcon from '@mui/icons-material/WifiRounded'
-import PublicRoundedIcon from '@mui/icons-material/PublicRounded'
-import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import KitchenRoundedIcon from '@mui/icons-material/KitchenRounded'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 
 const navItems = [
-  { key: 'dashboard', label: 'Dashboard', icon: <HomeRoundedIcon />, to: '/dashboard' },
-  { key: 'pos', label: 'POS', icon: <RestaurantMenuRoundedIcon />, to: '/pos' },
-  { key: 'bills', label: 'Bills', icon: <ReceiptLongRoundedIcon />, to: '/bills' },
-  { key: 'online', label: 'Online', icon: <PublicRoundedIcon />, to: '/online-orders' },
-  { key: 'reports', label: 'Reports', icon: <AssessmentRoundedIcon />, to: '/reports' },
-  { key: 'ops', label: 'Operations', icon: <SettingsRoundedIcon />, to: '/operations' },
+  { key: 'dashboard', label: 'Dashboard', icon: <HomeRoundedIcon fontSize="small" />, to: '/dashboard' },
+  { key: 'pos', label: 'POS', icon: <RestaurantMenuRoundedIcon fontSize="small" />, to: '/pos' },
+  { key: 'bills', label: 'Bills', icon: <ReceiptLongRoundedIcon fontSize="small" />, to: '/bills' },
+  { key: 'online', label: 'Kitchen', icon: <KitchenRoundedIcon fontSize="small" />, to: '/online-orders' },
+  { key: 'reports', label: 'Reports', icon: <AssessmentRoundedIcon fontSize="small" />, to: '/reports' },
+  { key: 'ops', label: 'Operations', icon: <SettingsRoundedIcon fontSize="small" />, to: '/operations' },
 ]
 
 function isActivePath(current, to) {
@@ -48,174 +47,183 @@ export function AppShell() {
   const theme = useTheme()
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
-      {/* Desktop Sidebar */}
+    <Box sx={{ display: 'flex', height: '100vh', bgcolor: 'background.default' }}>
+      {/* Desktop Sidebar — 220px with icon + label */}
       <Box
         component="aside"
         sx={{
-          width: 90,
-          p: 1.5,
+          width: 220,
           display: { xs: 'none', md: 'flex' },
           flexDirection: 'column',
-          gap: 1.5,
           borderRight: '1px solid',
           borderColor: 'divider',
           bgcolor: 'background.paper',
-          position: 'sticky',
-          top: 0,
           height: '100vh',
+          overflow: 'auto',
+          flexShrink: 0,
         }}
       >
-        <Box sx={{ px: 1, py: 1, display: 'flex', justifyContent: 'center' }}>
+        {/* Brand */}
+        <Box sx={{ px: 2.5, py: 2.5, display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Box
             sx={{
-              width: 48,
-              height: 48,
-              borderRadius: 4,
+              width: 38,
+              height: 38,
+              borderRadius: 2.5,
               bgcolor: 'primary.main',
               display: 'grid',
               placeItems: 'center',
-              boxShadow: `0 8px 16px -4px ${alpha(theme.palette.primary.main, 0.4)}`,
+              boxShadow: `0 6px 14px -4px ${alpha(theme.palette.primary.main, 0.45)}`,
               color: '#fff',
+              flexShrink: 0,
             }}
           >
-            <RestaurantMenuRoundedIcon fontSize="medium" />
+            <RestaurantMenuRoundedIcon sx={{ fontSize: 20 }} />
+          </Box>
+          <Box>
+            <Typography sx={{ fontWeight: 900, fontSize: 15, letterSpacing: '-0.02em', lineHeight: 1.1 }}>
+              PulsePOS
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: 10, lineHeight: 1 }}>
+              Restaurant OS
+            </Typography>
           </Box>
         </Box>
-        
-        <Divider sx={{ my: 1, borderStyle: 'dashed' }} />
-        
-        <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+
+        <Divider sx={{ mx: 2, borderStyle: 'dashed' }} />
+
+        {/* Navigation */}
+        <List sx={{ flex: 1, px: 1.5, py: 1.5, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           {navItems.map((item) => {
             const selected = isActivePath(location.pathname, item.to)
             return (
-              <Tooltip key={item.key} title={item.label} placement="right">
-                <ListItemButton
-                  selected={selected}
-                  onClick={() => navigate(item.to)}
-                  sx={{
-                    justifyContent: 'center',
-                    minHeight: 56,
-                    borderRadius: 4,
-                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                    '&.Mui-selected': {
-                      bgcolor: 'primary.main',
-                      color: 'primary.contrastText',
-                      boxShadow: `0 8px 16px -4px ${alpha(theme.palette.primary.main, 0.3)}`,
-                      '& .MuiListItemIcon-root': { color: 'inherit', transform: 'scale(1.1)' },
-                      '&:hover': { bgcolor: 'primary.dark' },
-                    },
-                    '&:hover:not(.Mui-selected)': {
-                      bgcolor: alpha(theme.palette.primary.main, 0.08),
-                      '& .MuiListItemIcon-root': { color: 'primary.main' },
-                    },
-                  }}
-                >
-                  <ListItemIcon sx={{ minWidth: 'auto', color: 'text.secondary', transition: 'inherit' }}>
-                    {item.icon}
-                  </ListItemIcon>
-                </ListItemButton>
-              </Tooltip>
+              <ListItemButton
+                key={item.key}
+                selected={selected}
+                onClick={() => navigate(item.to)}
+                sx={{
+                  borderRadius: 2.5,
+                  px: 1.5,
+                  py: 1.1,
+                  transition: 'all 0.2s ease',
+                  '&.Mui-selected': {
+                    bgcolor: 'primary.main',
+                    color: 'primary.contrastText',
+                    boxShadow: `0 4px 12px -2px ${alpha(theme.palette.primary.main, 0.35)}`,
+                    '& .MuiListItemIcon-root': { color: 'inherit' },
+                    '&:hover': { bgcolor: 'primary.dark' },
+                  },
+                  '&:hover:not(.Mui-selected)': {
+                    bgcolor: alpha(theme.palette.primary.main, 0.06),
+                    '& .MuiListItemIcon-root': { color: 'primary.main' },
+                  },
+                }}
+              >
+                <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary', transition: 'color 0.2s' }}>
+                  {item.icon}
+                </ListItemIcon>
+                <ListItemText
+                  primary={item.label}
+                  primaryTypographyProps={{ fontWeight: 700, fontSize: 14 }}
+                />
+              </ListItemButton>
             )
           })}
         </List>
-        
-        <Box sx={{ flex: 1 }} />
-        
-        <Divider sx={{ my: 1, borderStyle: 'dashed' }} />
-        
-        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-          <Tooltip title="Operations">
-            <IconButton 
-              onClick={() => navigate('/operations')}
-              sx={{ 
-                width: 52, 
-                height: 52, 
-                borderRadius: 4,
-                '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.08), color: 'primary.main' }
-              }}
-            >
-              <SettingsRoundedIcon />
-            </IconButton>
-          </Tooltip>
+
+        <Divider sx={{ mx: 2, borderStyle: 'dashed' }} />
+
+        {/* User profile bottom */}
+        <Box sx={{ px: 2, py: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box
+            sx={{
+              width: 34,
+              height: 34,
+              borderRadius: '50%',
+              bgcolor: alpha(theme.palette.primary.main, 0.12),
+              color: 'primary.main',
+              display: 'grid',
+              placeItems: 'center',
+              fontWeight: 800,
+              fontSize: 12,
+              flexShrink: 0,
+            }}
+          >
+            AD
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontWeight: 800, fontSize: 13, lineHeight: 1.2 }}>Admin</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: 10 }} noWrap>
+              ayan.b@bluesprings.ai
+            </Typography>
+          </Box>
         </Box>
       </Box>
 
-      {/* Main Content Area */}
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      {/* Main Content Column */}
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', minWidth: 0 }}>
         <AppBar position="sticky" elevation={0}>
-          <Toolbar sx={{ gap: 2, px: { xs: 2, md: 4 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <Typography 
-                variant="h5" 
-                sx={{ 
-                  fontWeight: 900, 
-                  letterSpacing: '-0.04em',
-                  background: `linear-gradient(45deg, ${theme.palette.primary.main}, ${theme.palette.primary.dark})`,
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
-                PulsePOS
-              </Typography>
-            </Box>
-            
+          <Toolbar sx={{ gap: 2, px: { xs: 2, md: 3 } }}>
+            <Typography
+              variant="h6"
+              sx={{
+                fontWeight: 900,
+                letterSpacing: '-0.04em',
+                background: `linear-gradient(45deg, ${theme.palette.primary.main}, ${theme.palette.primary.dark})`,
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+                display: { xs: 'block', md: 'none' },
+              }}
+            >
+              PulsePOS
+            </Typography>
+
             <Box sx={{ flex: 1 }} />
 
-            <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 2.5 }}>
+            <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 2 }}>
               <Box
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 1.5,
-                  px: 2,
-                  py: 1,
-                  borderRadius: 4,
+                  gap: 1,
+                  px: 1.5,
+                  py: 0.75,
+                  borderRadius: 3,
                   bgcolor: alpha(theme.palette.success.main, 0.08),
                   border: '1px solid',
-                  borderColor: alpha(theme.palette.success.main, 0.1),
+                  borderColor: alpha(theme.palette.success.main, 0.15),
                 }}
               >
-                <WifiRoundedIcon fontSize="small" sx={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" sx={{ fontWeight: 700, color: theme.palette.success.dark }}>
+                <WifiRoundedIcon sx={{ fontSize: 14, color: 'success.main' }} />
+                <Typography variant="caption" sx={{ fontWeight: 700, color: 'success.dark' }}>
                   192.168.1.40
                 </Typography>
               </Box>
 
-              <Tooltip title="Global Search">
-                <IconButton sx={{ bgcolor: 'rgba(0,0,0,0.03)' }}>
-                  <SearchRoundedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-
               <Tooltip title="Notifications">
-                <IconButton sx={{ bgcolor: 'rgba(0,0,0,0.03)' }}>
+                <IconButton size="small" sx={{ bgcolor: 'rgba(0,0,0,0.03)' }}>
                   <Badge color="error" variant="dot" overlap="circular">
                     <NotificationsRoundedIcon fontSize="small" />
                   </Badge>
                 </IconButton>
               </Tooltip>
-              
-              <Divider orientation="vertical" flexItem sx={{ height: 24, alignSelf: 'center', mx: 0.5 }} />
-              
-              <Box 
-                sx={{ 
-                  width: 40, 
-                  height: 40, 
-                  borderRadius: '50%', 
-                  bgcolor: alpha(theme.palette.primary.main, 0.15),
+
+              <Divider orientation="vertical" flexItem sx={{ height: 22, alignSelf: 'center' }} />
+
+              <Box
+                sx={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '50%',
+                  bgcolor: alpha(theme.palette.primary.main, 0.12),
                   color: 'primary.main',
                   display: 'grid',
                   placeItems: 'center',
                   fontWeight: 800,
-                  fontSize: 14,
+                  fontSize: 13,
                   cursor: 'pointer',
-                  border: '2px solid transparent',
                   transition: 'all 0.2s',
-                  '&:hover': {
-                    borderColor: 'primary.main',
-                    transform: 'scale(1.05)'
-                  }
+                  '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.2) },
                 }}
               >
                 AD
@@ -228,12 +236,10 @@ export function AppShell() {
           component="main"
           sx={{
             flex: 1,
-            p: { xs: 2, md: 4 },
-            pb: { xs: 10, md: 4 },
-            minWidth: 0,
-            maxWidth: '1600px',
-            mx: 'auto',
-            width: '100%',
+            minHeight: 0,
+            overflow: 'auto',
+            p: { xs: 2, md: 3 },
+            pb: { xs: 10, md: 3 },
           }}
         >
           <ErrorBoundary>
@@ -253,7 +259,7 @@ export function AppShell() {
             zIndex: 1000,
             borderTop: '1px solid',
             borderColor: 'divider',
-            bgcolor: alpha(theme.palette.background.paper, 0.8),
+            bgcolor: alpha(theme.palette.background.paper, 0.9),
             backdropFilter: 'blur(12px)',
           }}
         >
@@ -264,19 +270,20 @@ export function AppShell() {
               const item = navItems.find((n) => n.key === key)
               if (item) navigate(item.to)
             }}
-            sx={{ height: 72 }}
+            sx={{ height: 68 }}
           >
             {navItems.map((n) => (
-              <BottomNavigationAction 
-                key={n.key} 
-                value={n.key} 
-                label={n.label} 
+              <BottomNavigationAction
+                key={n.key}
+                value={n.key}
+                label={n.label}
                 icon={n.icon}
                 sx={{
                   '&.Mui-selected': {
                     color: 'primary.main',
-                    '& .MuiBottomNavigationAction-label': { fontWeight: 700 }
-                  }
+                    '& .MuiBottomNavigationAction-label': { fontWeight: 700 },
+                  },
+                  minWidth: 0,
                 }}
               />
             ))}
@@ -286,4 +293,3 @@ export function AppShell() {
     </Box>
   )
 }
-

@@ -222,7 +222,7 @@ export function ItemsManagementPage() {
         {visibleItems.map((i) => {
           const category = categories.find(c => c.id === i.categoryId)
           return (
-            <Grid key={i.id} item xs={12} sm={6} lg={4} xl={3}>
+            <Grid key={i.id} size={{ xs: 12, sm: 6, lg: 4, xl: 3 }}>
               <Card 
                 sx={{ 
                   height: 340,
@@ -319,7 +319,7 @@ export function ItemsManagementPage() {
           )
         })}
         {visibleItems.length === 0 && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box sx={{ py: 15, textAlign: 'center', opacity: 0.5 }}>
               <Avatar sx={{ width: 80, height: 80, mx: 'auto', mb: 2, bgcolor: 'divider' }}>
                 <SearchRoundedIcon sx={{ fontSize: 32, color: 'text.secondary' }} />

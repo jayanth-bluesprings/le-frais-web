@@ -15,12 +15,36 @@ export const appTheme = createTheme({
       dark: '#d97706',
     },
     background: {
-      default: '#f8fafc', // Slate 50
+      default: '#f8fafc',
       paper: '#ffffff',
     },
     text: {
-      primary: '#0f172a', // Slate 900
-      secondary: '#64748b', // Slate 500
+      primary: '#0f172a',
+      secondary: '#64748b',
+    },
+    success: {
+      main: '#10b981',
+      light: '#6ee7b7',
+      dark: '#059669',
+      contrastText: '#ffffff',
+    },
+    error: {
+      main: '#ef4444',
+      light: '#fca5a5',
+      dark: '#dc2626',
+      contrastText: '#ffffff',
+    },
+    warning: {
+      main: '#f59e0b',
+      light: '#fcd34d',
+      dark: '#d97706',
+      contrastText: '#ffffff',
+    },
+    info: {
+      main: '#06b6d4',
+      light: '#67e8f9',
+      dark: '#0891b2',
+      contrastText: '#ffffff',
     },
     divider: 'rgba(0, 0, 0, 0.06)',
   },

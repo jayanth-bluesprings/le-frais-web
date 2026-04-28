@@ -136,7 +136,7 @@ function SalesTable({ rows }) {
           { label: 'Total Taxes', value: totals.tax, color: 'success.main' },
           { label: 'Net Earnings', value: totals.amount - totals.discount, color: 'text.primary' }
         ].map((stat) => (
-          <Grid item xs={12} sm={6} md={3} key={stat.label}>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }} key={stat.label}>
             <Card sx={{ p: 2, borderRadius: 3, bgcolor: alpha(theme.palette.background.default, 0.5), border: '1px solid', borderColor: 'divider' }}>
               <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary', textTransform: 'uppercase' }}>{stat.label}</Typography>
               <Typography sx={{ fontWeight: 900, fontSize: 24, color: stat.color }}>{money(stat.value)}</Typography>
