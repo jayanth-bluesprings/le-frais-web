@@ -1,5 +1,7 @@
 const { pool } = require('../db');
 
+// ── Order Activities ───────────────────────────────────────────────────────
+
 async function createOrder(payload) {
   const {
     orderId,
@@ -13,65 +15,48 @@ async function createOrder(payload) {
     specialInstructions = null,
     paymentMethod = 'CARD',
     discount = 0,
+    deliveryCharge = 0,
+    deliveryAddressId = null,
   } = payload;
 
-  // Calculate totals from items
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const gst = Math.round(subtotal * 0.05); // 5% GST
-  const serviceCharge = Math.round(subtotal * 0.1); // 10% service charge
-  const totalAmount = subtotal + gst + serviceCharge - discount;
+  const gst = Math.round(subtotal * 0.05);
+  const serviceCharge = ['Dine In', 'dineIn'].includes(orderType)
+    ? Math.round(subtotal * 0.1)
+    : 0;
+  const totalAmount = subtotal + gst + serviceCharge + deliveryCharge - discount;
+
+  const estimatedTime = orderType === 'Delivery' ? 45 : 20;
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    // Upsert the main order with all fields
     await client.query(
       `INSERT INTO orders
-        (id, customer_id, order_type, table_number, customer_name, phone, delivery_address, 
-         status, payment_status, payment_method, subtotal, gst, service_charge, discount, 
-         total_amount, special_instructions, estimated_time)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         (id, customer_id, order_type, table_number, customer_name, phone,
+          delivery_address, status, payment_status, payment_method,
+          subtotal, gst, service_charge, delivery_charge, discount,
+          total_amount, special_instructions, estimated_time)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        ON CONFLICT (id) DO UPDATE SET
          total_amount = EXCLUDED.total_amount,
-         updated_at = NOW()`,
+         updated_at   = NOW()`,
       [
-        orderId,
-        customerId,
-        orderType,
-        tableNumber,
-        customerName,
-        phone,
-        deliveryAddress,
-        'PLACED',
-        'PENDING',
-        paymentMethod,
-        subtotal,
-        gst,
-        serviceCharge,
-        discount,
-        totalAmount,
-        specialInstructions,
-        15, // estimated time in minutes
-      ],
+        orderId, customerId, orderType, tableNumber, customerName, phone,
+        deliveryAddress, 'PLACED', 'PENDING', paymentMethod,
+        subtotal, gst, serviceCharge, deliveryCharge, discount,
+        totalAmount, specialInstructions, estimatedTime,
+      ]
     );
 
-    // Sync items: clear existing and re-insert
     await client.query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
 
     for (const item of items) {
       await client.query(
-        `INSERT INTO order_items
-          (order_id, item_id, name, price, quantity, is_veg)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          orderId,
-          item.itemId,
-          item.name,
-          item.price,
-          item.quantity,
-          item.isVeg ?? null,
-        ],
+        `INSERT INTO order_items (order_id, item_id, name, price, quantity, is_veg)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [orderId, item.itemId, item.name, item.price, item.quantity, item.isVeg ?? null]
       );
     }
 
@@ -87,13 +72,134 @@ async function createOrder(payload) {
 
 async function updateOrderStatus(orderId, status) {
   await pool.query(
-    'UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2',
-    [status, orderId],
+    `UPDATE orders
+     SET status = $1, updated_at = NOW(),
+         completed_at = CASE WHEN $1 IN ('COMPLETED','DELIVERED') THEN NOW() ELSE completed_at END
+     WHERE id = $2`,
+    [status, orderId]
   );
   return { orderId, status };
+}
+
+// ── Payment Activities ─────────────────────────────────────────────────────
+
+async function initiatePayment(orderId, customerId, amountCents, paymentGateway) {
+  const { randomUUID } = require('crypto');
+  const paymentId = randomUUID();
+
+  await pool.query(
+    `INSERT INTO payments (id, order_id, customer_id, amount_cents, payment_gateway, status)
+     VALUES ($1, $2, $3, $4, $5, 'pending')`,
+    [paymentId, orderId, customerId, amountCents, paymentGateway || 'mock']
+  );
+
+  return { paymentId };
+}
+
+async function markOrderPaid(orderId, paymentId, transactionId) {
+  await pool.query(
+    `UPDATE payments SET status = 'completed', payment_gateway_id = $1, updated_at = NOW()
+     WHERE id = $2`,
+    [transactionId || `mock_${Date.now()}`, paymentId]
+  );
+
+  const result = await pool.query(
+    `UPDATE orders
+     SET payment_status = 'COMPLETED', status = 'ACCEPTED', updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, status`,
+    [orderId]
+  );
+
+  return result.rows[0];
+}
+
+async function handlePaymentError(orderId, paymentId, errorMessage) {
+  await pool.query(
+    `UPDATE payments SET status = 'failed', error_message = $1, updated_at = NOW()
+     WHERE id = $2`,
+    [errorMessage, paymentId]
+  );
+
+  await pool.query(
+    `UPDATE orders
+     SET payment_status = 'FAILED', status = 'CANCELLED', updated_at = NOW()
+     WHERE id = $1`,
+    [orderId]
+  );
+
+  return { orderId, paymentId, error: errorMessage };
+}
+
+// ── Review Activities ──────────────────────────────────────────────────────
+
+async function saveReview(orderId, customerId, menuItemId, rating, title, comment) {
+  const { randomUUID } = require('crypto');
+  const reviewId = randomUUID();
+
+  await pool.query(
+    `INSERT INTO reviews (id, order_id, customer_id, menu_item_id, rating, title, comment)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT DO NOTHING`,
+    [reviewId, orderId, customerId, menuItemId || null, rating, title || null, comment || null]
+  );
+
+  return { reviewId };
+}
+
+async function updateMenuItemRating(menuItemId) {
+  const result = await pool.query(
+    `UPDATE menu_items
+     SET rating = (SELECT COALESCE(AVG(rating), 0) FROM reviews WHERE menu_item_id = $1),
+         rating_count = (SELECT COUNT(*) FROM reviews WHERE menu_item_id = $1),
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, rating, rating_count`,
+    [menuItemId]
+  );
+  return result.rows[0] || {};
+}
+
+// ── Refund Activities ──────────────────────────────────────────────────────
+
+async function initiateRefund(paymentId, amountCents, reason) {
+  const { randomUUID } = require('crypto');
+  const refundId = randomUUID();
+
+  const payment = await pool.query('SELECT order_id FROM payments WHERE id = $1', [paymentId]);
+  const orderId = payment.rows[0]?.order_id;
+
+  await pool.query(
+    `INSERT INTO refunds (id, order_id, payment_id, amount_cents, reason, status)
+     VALUES ($1, $2, $3, $4, $5, 'pending')`,
+    [refundId, orderId, paymentId, amountCents, reason || null]
+  );
+
+  return { refundId };
+}
+
+async function markRefundCompleted(refundId, orderId) {
+  await pool.query(
+    `UPDATE refunds SET status = 'completed', processed_at = NOW() WHERE id = $1`,
+    [refundId]
+  );
+
+  await pool.query(
+    `UPDATE orders SET payment_status = 'REFUNDED', updated_at = NOW() WHERE id = $1`,
+    [orderId]
+  );
+
+  return { refundId };
 }
 
 module.exports = {
   createOrder,
   updateOrderStatus,
+  initiatePayment,
+  markOrderPaid,
+  handlePaymentError,
+  saveReview,
+  updateMenuItemRating,
+  initiateRefund,
+  markRefundCompleted,
 };

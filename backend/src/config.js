@@ -16,6 +16,25 @@ const config = {
     namespace: process.env.TEMPORAL_NAMESPACE || 'default',
     taskQueue: process.env.TEMPORAL_TASK_QUEUE || 'orders',
   },
+  jwt: {
+    secret: process.env.JWT_SECRET || 'le-frais-dev-secret-change-in-production',
+    accessExpiry: process.env.JWT_ACCESS_EXPIRY || '24h',
+    refreshExpiry: process.env.JWT_REFRESH_EXPIRY || '30d',
+  },
+  payment: {
+    gateway: process.env.PAYMENT_GATEWAY || 'mock',
+    stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
+    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
+    razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
+    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  },
+  restaurant: {
+    lat: parseFloat(process.env.RESTAURANT_LAT || '12.9716'),
+    lon: parseFloat(process.env.RESTAURANT_LON || '77.5946'),
+    deliveryRadiusKm: parseFloat(process.env.DELIVERY_RADIUS_KM || '10'),
+    baseDeliveryChargePaise: parseInt(process.env.BASE_DELIVERY_CHARGE || '4900', 10),
+    perKmChargePaise: parseInt(process.env.PER_KM_CHARGE || '500', 10),
+  },
 };
 
 module.exports = { config };

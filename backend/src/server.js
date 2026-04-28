@@ -1,17 +1,44 @@
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
+const jwt = require('jsonwebtoken');
+const { WebSocketServer } = require('ws');
+
 const { pool } = require('./db');
 const { config } = require('./config');
+const { errorHandler } = require('./middleware/errorHandler');
+
+// ── Route modules ──────────────────────────────────────────────────────────
 const ordersRouter = require('./routes/orders');
 const menuRouter = require('./routes/menu');
+const authRouter = require('./routes/auth');
+const customersRouter = require('./routes/customers');
+const paymentsRouter = require('./routes/payments');
+const deliveryRouter = require('./routes/delivery');
+const { router: discountsRouter } = require('./routes/discounts');
+const { router: reviewsRouter } = require('./routes/reviews');
+const notificationsRouter = require('./routes/notifications');
+const supportRouter = require('./routes/support');
+
+const adminMenuRouter = require('./routes/admin/menu');
+const adminKdsRouter = require('./routes/admin/kds');
+const adminDeliveryRouter = require('./routes/admin/delivery');
+const adminAnalyticsRouter = require('./routes/admin/analytics');
+const adminSupportRouter = require('./routes/admin/support');
+const adminUsersRouter = require('./routes/admin/users');
+
+const { addOrderClient, removeOrderClient, addKdsClient, removeKdsClient } =
+  require('./websockets/orderBroadcaster');
+
+// ── App setup ──────────────────────────────────────────────────────────────
 
 const app = express();
 
-// ─── Middleware ───────────────────────────────────────────────────────────────
 app.use(cors({ origin: '*' }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 
-// ─── Health check (includes DB ping) ─────────────────────────────────────────
+// ── Health ─────────────────────────────────────────────────────────────────
+
 app.get('/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
@@ -21,18 +48,116 @@ app.get('/health', async (req, res) => {
   }
 });
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
-app.use('/api/orders', ordersRouter);
+// ── Public routes (no auth needed) ────────────────────────────────────────
+app.use('/api/auth', authRouter);
 app.use('/api/menu', menuRouter);
+app.use('/api/discounts', discountsRouter);
 
-// ─── 404 fallback ─────────────────────────────────────────────────────────────
+// ── Customer routes ────────────────────────────────────────────────────────
+app.use('/api/customer', customersRouter);
+app.use('/api/orders', ordersRouter);
+app.use('/api/payments', paymentsRouter);
+app.use('/api/delivery', deliveryRouter);
+app.use('/api/reviews', reviewsRouter);
+app.use('/api/notifications', notificationsRouter);
+app.use('/api/support', supportRouter);
+
+// ── Admin routes ───────────────────────────────────────────────────────────
+app.use('/api/admin/menu', adminMenuRouter);
+app.use('/api/admin/kds', adminKdsRouter);
+app.use('/api/admin/delivery', adminDeliveryRouter);
+app.use('/api/admin/analytics', adminAnalyticsRouter);
+app.use('/api/admin/support', adminSupportRouter);
+app.use('/api/admin/users', adminUsersRouter);
+
+// Admin notification send (proxied through notifications router)
+app.use('/api/admin/notifications', notificationsRouter);
+
+// ── 404 fallback ───────────────────────────────────────────────────────────
 app.use((req, res) => {
-  res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
+  res.status(404).json({ message: `Route ${req.method} ${req.path} not found` });
 });
 
-// ─── Start ────────────────────────────────────────────────────────────────────
-app.listen(config.port, () => {
+// ── Error handler (must be last) ───────────────────────────────────────────
+app.use(errorHandler);
+
+// ── HTTP server (needed for WebSocket upgrade) ─────────────────────────────
+
+const server = http.createServer(app);
+
+// ── WebSocket server ───────────────────────────────────────────────────────
+
+const wss = new WebSocketServer({ noServer: true });
+
+server.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url, `http://localhost:${config.port}`);
+  const pathname = url.pathname;
+
+  // Order tracking: /api/orders/:orderId/stream
+  const orderMatch = pathname.match(/^\/api\/orders\/([^/]+)\/stream$/);
+  // KDS: /api/admin/kds/stream
+  const kdsMatch = pathname === '/api/admin/kds/stream';
+
+  if (!orderMatch && !kdsMatch) {
+    socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  // Authenticate via token query param
+  const token = url.searchParams.get('token');
+  if (!token) {
+    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, config.jwt.secret);
+  } catch (_) {
+    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    if (orderMatch) {
+      const orderId = orderMatch[1];
+      addOrderClient(orderId, ws);
+
+      // Send current order status immediately on connect
+      pool.query(
+        `SELECT id AS "orderId", status, updated_at AS "statusUpdatedAt" FROM orders WHERE id = $1`,
+        [orderId]
+      ).then((result) => {
+        if (result.rows.length > 0 && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'STATUS', ...result.rows[0] }));
+        }
+      }).catch(() => {});
+
+      ws.on('close', () => removeOrderClient(orderId, ws));
+      ws.on('error', () => removeOrderClient(orderId, ws));
+
+    } else if (kdsMatch) {
+      // KDS only for admin/chef
+      if (decoded.userType !== 'admin') {
+        ws.close(4003, 'Admin only');
+        return;
+      }
+      addKdsClient(ws);
+      ws.on('close', () => removeKdsClient(ws));
+      ws.on('error', () => removeKdsClient(ws));
+    }
+  });
+});
+
+// ── Start ──────────────────────────────────────────────────────────────────
+
+server.listen(config.port, () => {
   console.log(`✅ Le Frais API running on http://localhost:${config.port}`);
-  console.log(`   Health: http://localhost:${config.port}/health`);
-  console.log(`   Orders: http://localhost:${config.port}/api/orders`);
+  console.log(`   Health:    http://localhost:${config.port}/health`);
+  console.log(`   API:       http://localhost:${config.port}/api`);
+  console.log(`   WS Orders: ws://localhost:${config.port}/api/orders/:id/stream?token=...`);
+  console.log(`   WS KDS:    ws://localhost:${config.port}/api/admin/kds/stream?token=...`);
 });

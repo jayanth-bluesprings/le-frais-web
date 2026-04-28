@@ -9,11 +9,11 @@ async function run() {
     taskQueue: config.temporal.taskQueue,
   });
 
-  console.log('Temporal worker started');
+  console.log(`✅ Temporal worker listening on task queue: ${config.temporal.taskQueue}`);
   await worker.run();
 }
 
 run().catch((err) => {
-  console.error(err);
+  console.error('Temporal worker error:', err);
   process.exit(1);
 });
