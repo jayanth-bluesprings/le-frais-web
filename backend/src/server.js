@@ -11,6 +11,7 @@ const { errorHandler } = require('./middleware/errorHandler');
 // ── Route modules ──────────────────────────────────────────────────────────
 const ordersRouter = require('./routes/orders');
 const menuRouter = require('./routes/menu');
+const posRouter = require('./routes/pos');
 const authRouter = require('./routes/auth');
 const customersRouter = require('./routes/customers');
 const paymentsRouter = require('./routes/payments');
@@ -51,6 +52,7 @@ app.get('/health', async (req, res) => {
 // ── Public routes (no auth needed) ────────────────────────────────────────
 app.use('/api/auth', authRouter);
 app.use('/api/menu', menuRouter);
+app.use('/api/pos', posRouter);
 app.use('/api/discounts', discountsRouter);
 
 // ── Customer routes ────────────────────────────────────────────────────────

@@ -1,16 +1,13 @@
+const { randomUUID } = require('crypto');
 const { Router } = require('express');
-const { v4: uuidv4 } = require('crypto').randomUUID ? { v4: () => require('crypto').randomUUID() } : require('crypto');
 const { pool } = require('../db');
 const { verifyToken } = require('../middleware/auth');
 const { config } = require('../config');
 const { broadcast } = require('../websockets/orderBroadcaster');
+const { getTemporalClient } = require('../temporal/client');
+const { paymentWorkflow } = require('../temporal/workflows');
 
 const router = Router();
-
-// Helper to generate UUID using Node's crypto
-function newUUID() {
-  return require('crypto').randomUUID();
-}
 
 // ── Initiate Payment ───────────────────────────────────────────────────────
 
@@ -22,7 +19,6 @@ router.post('/initiate', verifyToken, async (req, res, next) => {
       return res.status(400).json({ message: 'orderId, amount, and paymentMethod are required' });
     }
 
-    // Verify order belongs to customer (or allow if no customer_id set yet)
     const orderResult = await pool.query(
       `SELECT id, total_amount, payment_status, status FROM orders WHERE id = $1`,
       [orderId]
@@ -36,7 +32,7 @@ router.post('/initiate', verifyToken, async (req, res, next) => {
       return res.status(400).json({ message: 'Order already paid', errorCode: 'ALREADY_PAID' });
     }
 
-    const paymentId = newUUID();
+    const paymentId = randomUUID();
     const amountCents = Math.round(amount);
 
     // Create payment record
@@ -46,31 +42,29 @@ router.post('/initiate', verifyToken, async (req, res, next) => {
       [paymentId, orderId, req.user.userId, amountCents, paymentMethod, config.payment.gateway]
     );
 
-    // Update order payment method
     await pool.query(
       `UPDATE orders SET payment_method = $1, payment_status = 'PROCESSING', updated_at = NOW() WHERE id = $2`,
       [paymentMethod.toUpperCase(), orderId]
     );
 
-    // Mock gateway response (replace with real Stripe/Razorpay in production)
+    // Start paymentWorkflow to orchestrate the payment lifecycle
+    try {
+      const client = await getTemporalClient();
+      await client.start(paymentWorkflow, {
+        taskQueue: config.temporal.taskQueue,
+        workflowId: `payment-${orderId}`,
+        args: [orderId, req.user.userId, amountCents, config.payment.gateway],
+      });
+    } catch (_) {}
+
     const gatewayResponse = {
-      _id: paymentId,
       paymentId,
       orderId,
       amount: amountCents,
       paymentMethod,
       status: 'PENDING',
       createdAt: new Date().toISOString(),
-      redirectUrl: null, // Set for UPI/Netbanking redirect flows
     };
-
-    if (config.payment.gateway === 'stripe' && config.payment.stripeSecretKey) {
-      // Real Stripe integration placeholder
-      // const stripe = require('stripe')(config.payment.stripeSecretKey);
-      // const intent = await stripe.paymentIntents.create({ amount: amountCents, currency: 'inr' });
-      // gatewayResponse.clientSecret = intent.client_secret;
-      // gatewayResponse.paymentIntentId = intent.id;
-    }
 
     res.json({ data: gatewayResponse });
   } catch (err) {
@@ -78,7 +72,7 @@ router.post('/initiate', verifyToken, async (req, res, next) => {
   }
 });
 
-// ── Verify Payment ─────────────────────────────────────────────────────────
+// ── Verify / Confirm Payment ───────────────────────────────────────────────
 
 router.post('/verify', verifyToken, async (req, res, next) => {
   try {
@@ -97,8 +91,9 @@ router.post('/verify', verifyToken, async (req, res, next) => {
     }
 
     const payment = paymentResult.rows[0];
+    const resolvedOrderId = orderId || payment.order_id;
 
-    // Mark payment as completed
+    // Update payment record
     await pool.query(
       `UPDATE payments
        SET status = 'completed', payment_gateway_id = $1, updated_at = NOW()
@@ -111,12 +106,18 @@ router.post('/verify', verifyToken, async (req, res, next) => {
       `UPDATE orders
        SET payment_status = 'COMPLETED', status = 'ACCEPTED', updated_at = NOW()
        WHERE id = $1`,
-      [payment.order_id]
+      [resolvedOrderId]
     );
 
-    // Broadcast status change via WebSocket
-    broadcast(payment.order_id, {
-      orderId: payment.order_id,
+    // Signal paymentWorkflow that payment succeeded
+    try {
+      const client = await getTemporalClient();
+      await client.getHandle(`payment-${resolvedOrderId}`)
+        .signal('paymentConfirmed', { transactionId: transactionId || `mock_${Date.now()}` });
+    } catch (_) {}
+
+    broadcast(resolvedOrderId, {
+      orderId: resolvedOrderId,
       status: 'ACCEPTED',
       paymentStatus: 'COMPLETED',
       timestamp: new Date().toISOString(),
@@ -125,7 +126,7 @@ router.post('/verify', verifyToken, async (req, res, next) => {
     res.json({
       data: {
         paymentId,
-        orderId: payment.order_id,
+        orderId: resolvedOrderId,
         status: 'SUCCESS',
         message: 'Payment verified successfully',
       },
@@ -165,9 +166,9 @@ router.get('/:id/status', verifyToken, async (req, res, next) => {
 // ── Stripe Webhook ─────────────────────────────────────────────────────────
 
 router.post('/webhook/stripe', async (req, res, next) => {
-  // Raw body needed for signature verification – configure express.raw() for this route
   try {
     const event = req.body;
+
     if (event.type === 'payment_intent.succeeded') {
       const intentId = event.data.object.id;
       const payment = await pool.query(
@@ -175,17 +176,45 @@ router.post('/webhook/stripe', async (req, res, next) => {
         [intentId]
       );
       if (payment.rows.length > 0) {
-        await pool.query(
-          `UPDATE payments SET status = 'completed', updated_at = NOW() WHERE payment_gateway_id = $1`,
-          [intentId]
-        );
-        await pool.query(
-          `UPDATE orders SET payment_status = 'COMPLETED', status = 'ACCEPTED', updated_at = NOW() WHERE id = $1`,
-          [payment.rows[0].order_id]
-        );
-        broadcast(payment.rows[0].order_id, { orderId: payment.rows[0].order_id, status: 'ACCEPTED' });
+        const { order_id: orderId } = payment.rows[0];
+
+        await Promise.all([
+          pool.query(
+            `UPDATE payments SET status = 'completed', updated_at = NOW() WHERE payment_gateway_id = $1`,
+            [intentId]
+          ),
+          pool.query(
+            `UPDATE orders SET payment_status = 'COMPLETED', status = 'ACCEPTED', updated_at = NOW() WHERE id = $1`,
+            [orderId]
+          ),
+        ]);
+
+        // Signal paymentWorkflow
+        try {
+          const client = await getTemporalClient();
+          await client.getHandle(`payment-${orderId}`).signal('paymentConfirmed', { transactionId: intentId });
+        } catch (_) {}
+
+        broadcast(orderId, { orderId, status: 'ACCEPTED' });
+      }
+    } else if (event.type === 'payment_intent.payment_failed') {
+      const intentId = event.data.object.id;
+      const payment = await pool.query(
+        'SELECT order_id FROM payments WHERE payment_gateway_id = $1',
+        [intentId]
+      );
+      if (payment.rows.length > 0) {
+        const { order_id: orderId } = payment.rows[0];
+
+        // Signal paymentWorkflow that payment failed
+        try {
+          const client = await getTemporalClient();
+          await client.getHandle(`payment-${orderId}`)
+            .signal('paymentFailed', { reason: 'Payment declined by gateway' });
+        } catch (_) {}
       }
     }
+
     res.json({ received: true });
   } catch (err) {
     next(err);

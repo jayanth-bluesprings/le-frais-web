@@ -128,7 +128,7 @@ export function createSeedState() {
     { id: uid('itm'), name: 'Veg Chilli Garlic Rice', categoryId: 'cat_rice', price: 90, isVeg: true, isActive: true, imageUrl: img_veg_paneer_fried_rice },
     { id: uid('itm'), name: 'Veg Manchurian Rice', categoryId: 'cat_rice', price: 90, isVeg: true, isActive: true, imageUrl: img_veg_paneer_fried_rice },
     { id: uid('itm'), name: 'Veg Schezwan Rice', categoryId: 'cat_rice', price: 90, isVeg: true, isActive: true, imageUrl: img_veg_paneer_fried_rice }
-  ]
+  ].map((item) => ({ ...item, dailyLimit: item.dailyLimit ?? 10, soldToday: 0, soldTodayDate: null }))
 
   const tables = Array.from({ length: 8 }).map((_, idx) => ({
     id: `tbl_${idx + 1}`,

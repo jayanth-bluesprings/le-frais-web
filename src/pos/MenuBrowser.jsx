@@ -231,11 +231,15 @@ export function MenuBrowser() {
   const setActiveCategory = usePosStore((s) => s.actions.setActiveCategory)
   const setSearch = usePosStore((s) => s.actions.setSearch)
   const addItem = usePosStore((s) => s.actions.addItemToActiveOrder)
-  const activeTableId = usePosStore((s) => s.ui.activeTableId)
   const activeOrder = usePosStore((s) => {
-    const t = s.tables.find((t) => t.id === activeTableId)
-    if (!t || !t.activeOrderId) return null
-    return s.orders.find((o) => o.id === t.activeOrderId)
+    if (s.ui.orderMode === 'Dine-In') {
+      const t = s.tables.find((t) => t.id === s.ui.activeTableId)
+      if (!t || !t.activeOrderId) return null
+      return s.orders.find((o) => o.id === t.activeOrderId) ?? null
+    }
+    const id = s.walkInOrders?.[s.ui.orderMode]
+    if (!id) return null
+    return s.orders.find((o) => o.id === id && o.status === 'running') ?? null
   })
   const setLineQty = usePosStore((s) => s.actions.setLineQty)
 

@@ -1,6 +1,7 @@
 const { Router } = require('express');
 const { pool } = require('../db');
 const { verifyToken, optionalAuth } = require('../middleware/auth');
+const { getTemporalClient } = require('../temporal/client');
 
 const router = Router();
 
@@ -55,6 +56,17 @@ async function submitReview(req, res, next) {
         [menuItemId]
       );
     }
+
+    // Signal reviewWorkflow so Temporal records this as the review-collection step done
+    try {
+      const client = await getTemporalClient();
+      await client.getHandle(`review-${orderId}`).signal('reviewSubmitted', {
+        menuItemId: menuItemId || null,
+        rating,
+        title: title || null,
+        comment: comment || null,
+      });
+    } catch (_) {}
 
     res.status(201).json({ data: result.rows[0], message: 'Review submitted' });
   } catch (err) {

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { loadState, saveState } from '../data/storage.js'
-import { createOrder, updateOrderStatus } from '../data/api.js'
+import { createOrder, updateOrderStatus, posToggleItem, posCreateItem, posUpdateItem } from '../data/api.js'
 
 function roundMoney(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100
@@ -52,11 +52,33 @@ function createOrderForTable(tableId, tableName, counters) {
     kots: [],
     customer: { name: '', phone: '' },
     type: 'Dine In',
+    kdsSentAt: null,
+    backendStatus: null,
+    sentLineQtys: {},
   }
 }
 
+// Reset soldToday for any items whose date is stale (new day has started)
+function resetStaleDailyCounts(state) {
+  const today = new Date().toISOString().slice(0, 10)
+  const needsReset = state.items.some(
+    (i) => i.dailyLimit && i.soldTodayDate && i.soldTodayDate !== today
+  )
+  if (!needsReset) return state
+  return {
+    ...state,
+    items: state.items.map((i) => {
+      if (!i.dailyLimit || !i.soldTodayDate || i.soldTodayDate === today) return i
+      return { ...i, soldToday: 0, soldTodayDate: today, isActive: true }
+    }),
+  }
+}
+
+const _initial = resetStaleDailyCounts(loadState())
+
 export const usePosStore = create((set, get) => ({
-  ...loadState(),
+  ..._initial,
+  walkInOrders: _initial.walkInOrders || {},
   ui: {
     posView: 'tables', // 'tables' | 'menu'
     orderMode: 'Dine-In', // 'Dine-In' | 'PickUp' | 'Delivery' | 'Quick Bill'
@@ -69,6 +91,18 @@ export const usePosStore = create((set, get) => ({
     resetAll() {
       const next = loadState()
       set({ ...next })
+    },
+
+    setMenuFromBackend(categories, items) {
+      set((s) => {
+        const catExists = categories.some((c) => c.id === s.ui.activeCategoryId)
+        return {
+          ...s,
+          categories,
+          items,
+          ui: { ...s.ui, activeCategoryId: catExists ? s.ui.activeCategoryId : 'cat_all' },
+        }
+      })
     },
 
     setActiveTable(tableId) {
@@ -120,8 +154,69 @@ export const usePosStore = create((set, get) => ({
       return order.id
     },
 
+    ensureWalkInOrder(mode) {
+      const state = get()
+      const existingId = state.walkInOrders?.[mode]
+      if (existingId) {
+        const existing = state.orders.find((o) => o.id === existingId && o.status === 'running')
+        if (existing) return existingId
+      }
+
+      const next = cloneMutableState(state)
+      const orderNo = next.counters.nextOrderNo
+      next.counters.nextOrderNo += 1
+
+      const order = {
+        id: newId('ord'),
+        orderNo,
+        tableId: null,
+        tableName: null,
+        status: 'running',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        lines: [],
+        kots: [],
+        customer: { name: '', phone: '' },
+        type: mode,
+        kdsSentAt: null,
+        backendStatus: null,
+        sentLineQtys: {},
+      }
+
+      next.orders.unshift(order)
+      next.walkInOrders = { ...(next.walkInOrders || {}), [mode]: order.id }
+      saveState(stripUi(next))
+      set(next)
+      return order.id
+    },
+
     addItemToActiveOrder(itemId) {
       const state = get()
+      const mode = state.ui.orderMode
+
+      if (mode !== 'Dine-In') {
+        // Route to the walk-in order slot for this mode
+        let orderId = state.walkInOrders?.[mode]
+        if (!orderId || !state.orders.find((o) => o.id === orderId && o.status === 'running')) {
+          orderId = get().actions.ensureWalkInOrder(mode)
+        }
+        if (!orderId) return
+        const freshState = get()
+        const item = freshState.items.find((i) => i.id === itemId)
+        if (!item || !item.isActive) return
+        const next = cloneMutableState(freshState)
+        const order = next.orders.find((o) => o.id === orderId)
+        if (!order) return
+        const line = order.lines.find((l) => l.itemId === itemId)
+        if (line) line.qty += 1
+        else order.lines.push({ id: newId('line'), itemId, name: item.name, price: item.price, qty: 1, notes: '' })
+        order.updatedAt = new Date().toISOString()
+        saveState(stripUi(next))
+        set(next)
+        return
+      }
+
+      // Dine-In: use the active table's order
       const fallbackTableId = state.tables[0]?.id || null
       const tableId = state.ui.activeTableId || fallbackTableId
       const table = state.tables.find((t) => t.id === tableId)
@@ -175,7 +270,13 @@ export const usePosStore = create((set, get) => ({
       const next = cloneMutableState(state)
       const order = next.orders.find((o) => o.id === orderId)
       if (!order) return
-      if (order.lines.length === 0) return
+
+      // Only send lines with quantities not yet sent to kitchen
+      const sentQtys = order.sentLineQtys ?? {}
+      const unsentLines = order.lines
+        .map((l) => ({ ...l, qty: l.qty - (sentQtys[l.id] ?? 0) }))
+        .filter((l) => l.qty > 0)
+      if (unsentLines.length === 0) return
 
       const kotNo = next.counters.nextKotNo
       next.counters.nextKotNo += 1
@@ -184,17 +285,46 @@ export const usePosStore = create((set, get) => ({
         kotNo,
         createdAt: new Date().toISOString(),
         status: 'sent',
-        lines: order.lines.map((l) => ({ ...l })),
+        lines: unsentLines.map((l) => ({ ...l })),
       })
+
+      // Mark all current lines as fully sent
+      const newSentQtys = { ...sentQtys }
+      order.lines.forEach((l) => { newSentQtys[l.id] = l.qty })
+      order.sentLineQtys = newSentQtys
+      order.kdsSentAt = order.kdsSentAt || new Date().toISOString()
+      order.backendStatus = order.backendStatus || 'PLACED'
       order.updatedAt = new Date().toISOString()
-      
+
+      // ── Daily limit tracking ──────────────────────────────────────────────
+      const today = new Date().toISOString().slice(0, 10)
+      unsentLines.forEach((line) => {
+        const itemIdx = next.items.findIndex((i) => i.id === line.itemId)
+        if (itemIdx < 0) return
+        const item = next.items[itemIdx]
+        if (!item.dailyLimit) return  // no limit set
+
+        // Reset counter if it's a new day
+        const previousSold = item.soldTodayDate === today ? (item.soldToday || 0) : 0
+        const newSold = previousSold + line.qty
+        const limitReached = newSold >= item.dailyLimit
+
+        next.items[itemIdx] = {
+          ...item,
+          soldToday:     newSold,
+          soldTodayDate: today,
+          isActive:      limitReached ? false : item.isActive,
+        }
+      })
+      // ─────────────────────────────────────────────────────────────────────
+
       // Sync to backend on KOT send
       const itemsPayload = order.lines.map((l) => ({
         itemId: l.itemId,
         name: l.name,
         price: l.price,
         quantity: l.qty,
-        isVeg: true 
+        isVeg: true,
       }))
 
       const tableNumStr = order.tableName ? order.tableName.replace(/\D/g, '') : ''
@@ -207,9 +337,20 @@ export const usePosStore = create((set, get) => ({
         tableNumber: tableNumberInt,
         customerName: order.customer?.name,
         phone: order.customer?.phone,
-        items: itemsPayload
+        items: itemsPayload,
       }).catch(console.error)
 
+      saveState(stripUi(next))
+      set(next)
+    },
+
+    setOrderBackendStatus(orderId, status) {
+      const state = get()
+      const next = cloneMutableState(state)
+      const order = next.orders.find((o) => o.id === orderId)
+      if (!order) return
+      order.backendStatus = status
+      order.updatedAt = new Date().toISOString()
       saveState(stripUi(next))
       set(next)
     },
@@ -223,14 +364,17 @@ export const usePosStore = create((set, get) => ({
       const billNo = next.counters.nextBillNo
       next.counters.nextBillNo += 1
 
+      const resolvedName = customerOverride?.name || order.customer?.name || 'Walk-in'
+      const resolvedPhone = customerOverride?.phone || order.customer?.phone || ''
+
       next.bills.unshift({
         id: newId('bill'),
         billNo,
         tableName: order.tableName,
         type: order.type,
         status: 'Fulfilled',
-        customerName: customerOverride?.name || order.customer?.name || 'Walk-in',
-        phone: customerOverride?.phone || order.customer?.phone || '',
+        customerName: resolvedName,
+        phone: resolvedPhone,
         paymentMode,
         amount: totals.total,
         discount: totals.discount,
@@ -238,8 +382,16 @@ export const usePosStore = create((set, get) => ({
         createdAt: new Date().toISOString(),
       })
 
+      // Capture kitchen state BEFORE mutating the order object
+      // If kitchen already marked READY or COMPLETED, we signal COMPLETED after settle.
+      // Otherwise we just create/send the order to KDS as PLACED — the kitchen drives completion.
+      const kitchenAlreadyDone = order.kdsSentAt && ['READY', 'COMPLETED'].includes(order.backendStatus)
+
       order.status = 'billed'
+      order.backendStatus = 'COMPLETED'
       order.updatedAt = new Date().toISOString()
+
+      // Clear the table slot for dine-in orders
       const tIdx = next.tables.findIndex((t) => t.id === order.tableId)
       if (tIdx >= 0) {
         next.tables[tIdx] = {
@@ -248,14 +400,23 @@ export const usePosStore = create((set, get) => ({
           activeOrderId: null,
         }
       }
-      
-      // Sync to backend and mark as COMPLETED
+
+      // Clear the walk-in slot for non-table orders
+      const walkInEntry = Object.entries(next.walkInOrders || {}).find(([, id]) => id === orderId)
+      if (walkInEntry) {
+        next.walkInOrders = { ...next.walkInOrders, [walkInEntry[0]]: null }
+      }
+
+      // Sync to backend.
+      // When kitchen has already confirmed READY/COMPLETED: upsert order + signal COMPLETED.
+      // When kitchen hasn't processed yet (direct settle or prepaid): send as PLACED so the
+      // KDS picks it up — the kitchen will drive it through to COMPLETED and it appears in history.
       const itemsPayload = order.lines.map((l) => ({
         itemId: l.itemId,
         name: l.name,
         price: l.price,
         quantity: l.qty,
-        isVeg: true 
+        isVeg: true,
       }))
 
       const tableNumStr = order.tableName ? order.tableName.replace(/\D/g, '') : ''
@@ -266,12 +427,15 @@ export const usePosStore = create((set, get) => ({
         orderType: order.type,
         tableName: order.tableName || null,
         tableNumber: tableNumberInt,
-        customerName: order.customer?.name,
-        phone: order.customer?.phone,
-        items: itemsPayload
+        customerName: resolvedName,
+        phone: resolvedPhone,
+        items: itemsPayload,
+        paymentMethod: paymentMode.toUpperCase(),
       }).then(() => {
-        updateOrderStatus(order.id, 'COMPLETED').catch(console.error)
-      }).catch(console.error)
+        if (kitchenAlreadyDone) updateOrderStatus(order.id, 'COMPLETED').catch(console.error)
+      }).catch(() => {
+        if (kitchenAlreadyDone) updateOrderStatus(order.id, 'COMPLETED').catch(console.error)
+      })
 
       saveState(stripUi(next))
       set(next)
@@ -282,7 +446,28 @@ export const usePosStore = create((set, get) => ({
       const next = cloneMutableState(state)
       const idx = next.items.findIndex((i) => i.id === itemId)
       if (idx < 0) return
-      next.items[idx].isActive = !next.items[idx].isActive
+      const item = next.items[idx]
+      const wasReached = item.dailyLimit && (item.soldToday || 0) >= item.dailyLimit
+      next.items[idx] = {
+        ...item,
+        isActive:      !item.isActive,
+        soldToday:     wasReached && !item.isActive ? 0 : item.soldToday,
+        soldTodayDate: wasReached && !item.isActive ? null : item.soldTodayDate,
+      }
+      saveState(stripUi(next))
+      set(next)
+      posToggleItem(itemId).catch(() => {})
+    },
+
+    resetDailyLimits() {
+      const state = get()
+      const next = cloneMutableState(state)
+      next.items = next.items.map((i) => ({
+        ...i,
+        soldToday:     0,
+        soldTodayDate: null,
+        isActive:      i.dailyLimit ? true : i.isActive,
+      }))
       saveState(stripUi(next))
       set(next)
     },
@@ -297,21 +482,41 @@ export const usePosStore = create((set, get) => ({
         const idx = next.items.findIndex((i) => i.id === itemId)
         if (idx < 0) return
         next.items[idx] = { ...next.items[idx], ...partial, updatedAt: now }
+        saveState(stripUi(next))
+        set(next)
+        const updated = next.items[idx]
+        posUpdateItem(itemId, {
+          name: updated.name, categoryId: updated.categoryId, price: updated.price,
+          imageUrl: updated.imageUrl, isVeg: updated.isVeg, isActive: updated.isActive,
+          dailyLimit: updated.dailyLimit,
+        }).catch(() => {})
       } else {
-        next.items.unshift({
-          id: newId('itm'),
-          name: partial?.name || 'New Item',
-          categoryId: partial?.categoryId || 'cat_all',
-          price: Number(partial?.price || 0),
-          imageUrl: partial?.imageUrl || '',
-          isVeg: Boolean(partial?.isVeg),
-          isActive: partial?.isActive ?? true,
-          createdAt: now,
-          updatedAt: now,
-        })
+        const newItemId = (typeof self !== 'undefined' && self.crypto?.randomUUID?.())
+          ? self.crypto.randomUUID()
+          : generateUUID()
+        const newItem = {
+          id:            newItemId,
+          name:          partial?.name || 'New Item',
+          categoryId:    partial?.categoryId || null,
+          price:         Number(partial?.price || 0),
+          imageUrl:      partial?.imageUrl || '',
+          isVeg:         Boolean(partial?.isVeg),
+          isActive:      partial?.isActive ?? true,
+          dailyLimit:    partial?.dailyLimit || null,
+          soldToday:     0,
+          soldTodayDate: null,
+          createdAt:     now,
+          updatedAt:     now,
+        }
+        next.items.unshift(newItem)
+        saveState(stripUi(next))
+        set(next)
+        posCreateItem({
+          id: newItemId, name: newItem.name, categoryId: newItem.categoryId,
+          price: newItem.price, imageUrl: newItem.imageUrl, isVeg: newItem.isVeg,
+          isActive: newItem.isActive, dailyLimit: newItem.dailyLimit,
+        }).catch(() => {})
       }
-      saveState(stripUi(next))
-      set(next)
     },
   },
 }))
@@ -327,4 +532,3 @@ function cloneMutableState(state) {
     ui: structuredClone(state.ui),
   }
 }
-

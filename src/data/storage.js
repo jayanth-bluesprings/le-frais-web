@@ -12,12 +12,12 @@ export function loadState() {
     const parsed = JSON.parse(raw)
     if (!isPlainObject(parsed)) return seed
 
-    // Normalize persisted data to avoid runtime crashes if localStorage is incomplete/corrupt.
     return {
       ...seed,
       ...parsed,
-      categories: Array.isArray(parsed.categories) ? parsed.categories : seed.categories,
-      items: Array.isArray(parsed.items) ? parsed.items : seed.items,
+      // categories and items come from the backend on mount — always start from seed
+      categories: seed.categories,
+      items: seed.items,
       tables: Array.isArray(parsed.tables) ? parsed.tables : seed.tables,
       orders: Array.isArray(parsed.orders) ? parsed.orders : seed.orders,
       bills: Array.isArray(parsed.bills) ? parsed.bills : seed.bills,
@@ -30,7 +30,9 @@ export function loadState() {
 }
 
 export function saveState(state) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  // Exclude items and categories — they are owned by the backend and fetched on every mount
+  const { items, categories, ...rest } = state
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(rest))
 }
 
 export function resetState() {

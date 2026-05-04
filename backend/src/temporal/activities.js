@@ -1,3 +1,4 @@
+const { randomUUID } = require('crypto');
 const { pool } = require('../db');
 
 // ── Order Activities ───────────────────────────────────────────────────────
@@ -16,7 +17,6 @@ async function createOrder(payload) {
     paymentMethod = 'CARD',
     discount = 0,
     deliveryCharge = 0,
-    deliveryAddressId = null,
   } = payload;
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -25,7 +25,6 @@ async function createOrder(payload) {
     ? Math.round(subtotal * 0.1)
     : 0;
   const totalAmount = subtotal + gst + serviceCharge + deliveryCharge - discount;
-
   const estimatedTime = orderType === 'Delivery' ? 45 : 20;
 
   const client = await pool.connect();
@@ -50,17 +49,56 @@ async function createOrder(payload) {
       ]
     );
 
+    // Delete existing items (idempotent re-run support)
     await client.query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
 
-    for (const item of items) {
+    // Batch insert all items in one round-trip
+    if (items.length > 0) {
+      const valuePlaceholders = items.map((_, i) => {
+        const base = i * 6;
+        return `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6})`;
+      }).join(', ');
+
+      const values = items.flatMap((item) => [
+        orderId, item.itemId, item.name, item.price, item.quantity, item.isVeg ?? null,
+      ]);
+
       await client.query(
         `INSERT INTO order_items (order_id, item_id, name, price, quantity, is_veg)
-         VALUES ($1,$2,$3,$4,$5,$6)`,
-        [orderId, item.itemId, item.name, item.price, item.quantity, item.isVeg ?? null]
+         VALUES ${valuePlaceholders}`,
+        values
       );
     }
 
     await client.query('COMMIT');
+
+    // ── Auto-update daily sold counts and hide items that hit their limit ──
+    // Matches menu_items by name (case-insensitive) since the POS uses local IDs.
+    await pool.query(`
+      UPDATE menu_items mi
+      SET sold_today      = CASE
+                              WHEN sold_today_date < CURRENT_DATE THEN oi.total_qty::int
+                              ELSE (sold_today + oi.total_qty)::int
+                            END,
+          sold_today_date = CURRENT_DATE,
+          is_available    = CASE
+                              WHEN daily_limit IS NOT NULL AND (
+                                CASE WHEN sold_today_date < CURRENT_DATE
+                                     THEN oi.total_qty::int
+                                     ELSE (sold_today + oi.total_qty)::int
+                                END
+                              ) >= daily_limit THEN false
+                              ELSE is_available
+                            END,
+          updated_at      = NOW()
+      FROM (
+        SELECT LOWER(name) AS lname, SUM(quantity)::int AS total_qty
+        FROM order_items WHERE order_id = $1
+        GROUP BY LOWER(name)
+      ) oi
+      WHERE LOWER(mi.name) = oi.lname
+    `, [orderId]).catch(() => {});
+
     return { orderId };
   } catch (err) {
     await client.query('ROLLBACK');
@@ -84,7 +122,6 @@ async function updateOrderStatus(orderId, status) {
 // ── Payment Activities ─────────────────────────────────────────────────────
 
 async function initiatePayment(orderId, customerId, amountCents, paymentGateway) {
-  const { randomUUID } = require('crypto');
   const paymentId = randomUUID();
 
   await pool.query(
@@ -134,7 +171,6 @@ async function handlePaymentError(orderId, paymentId, errorMessage) {
 // ── Review Activities ──────────────────────────────────────────────────────
 
 async function saveReview(orderId, customerId, menuItemId, rating, title, comment) {
-  const { randomUUID } = require('crypto');
   const reviewId = randomUUID();
 
   await pool.query(
@@ -163,7 +199,6 @@ async function updateMenuItemRating(menuItemId) {
 // ── Refund Activities ──────────────────────────────────────────────────────
 
 async function initiateRefund(paymentId, amountCents, reason) {
-  const { randomUUID } = require('crypto');
   const refundId = randomUUID();
 
   const payment = await pool.query('SELECT order_id FROM payments WHERE id = $1', [paymentId]);

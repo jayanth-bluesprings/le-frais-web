@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const { pool } = require('../db');
 const { config } = require('../config');
 const { getTemporalClient } = require('../temporal/client');
-const { orderWorkflow } = require('../temporal/workflows');
+const { orderWorkflow, reviewWorkflow } = require('../temporal/workflows');
 const { verifyToken, verifyAdmin, optionalAuth } = require('../middleware/auth');
 const { broadcast } = require('../websockets/orderBroadcaster');
 const { applyDiscount } = require('./discounts');
@@ -110,41 +110,179 @@ router.get('/', optionalAuth, async (req, res, next) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/orders/stats — dashboard KPIs (admin)
+// Query params: period=today|week|month  OR  startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
 // ─────────────────────────────────────────────────────────────────────────────
 
 router.get('/stats', async (req, res, next) => {
   try {
-    const [todayResult, allTimeResult, monthResult] = await Promise.all([
+    const { period = 'today', startDate: startParam, endDate: endParam } = req.query;
+
+    // ── Resolve date range ──────────────────────────────────────────────────
+    let start, end;
+    const now = new Date();
+
+    if (startParam && endParam) {
+      start = new Date(startParam);
+      start.setHours(0, 0, 0, 0);
+      end = new Date(endParam);
+      end.setHours(23, 59, 59, 999);
+    } else {
+      switch (period) {
+        case 'week':
+          start = new Date(now);
+          start.setDate(now.getDate() - 6);
+          start.setHours(0, 0, 0, 0);
+          end = new Date(now);
+          end.setHours(23, 59, 59, 999);
+          break;
+        case 'month':
+          start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+          end = new Date(now);
+          end.setHours(23, 59, 59, 999);
+          break;
+        default: // 'today'
+          start = new Date(now);
+          start.setHours(0, 0, 0, 0);
+          end = new Date(now);
+          end.setHours(23, 59, 59, 999);
+      }
+    }
+
+    // ── Previous period (for trend % comparison) ────────────────────────────
+    const diffMs = end.getTime() - start.getTime();
+    const prevEnd = new Date(start.getTime() - 1);
+    const prevStart = new Date(prevEnd.getTime() - diffMs);
+
+    // ── Determine grouping granularity ───────────────────────────────────────
+    const isSingleDay = diffMs < 48 * 60 * 60 * 1000;
+    const trendGroup = isSingleDay
+      ? `DATE_TRUNC('hour', created_at)`
+      : `DATE_TRUNC('day', created_at)::date`;
+
+    const [periodResult, allTimeResult, prevResult, trendResult, paymentResult, topItemsResult] = await Promise.all([
+
+      // Current period aggregates
       pool.query(`
         SELECT
-          COUNT(*)::int AS today_count,
-          COALESCE(SUM(total_amount), 0)::int AS today_total,
-          COUNT(*) FILTER (WHERE order_type = 'Dine In')::int AS dine_in_count,
-          COALESCE(SUM(total_amount) FILTER (WHERE order_type = 'Dine In'), 0)::int AS dine_in_total,
-          COUNT(*) FILTER (WHERE order_type = 'Delivery')::int AS delivery_count,
+          COUNT(*)::int                                                   AS period_count,
+          COALESCE(SUM(total_amount), 0)::int                             AS period_total,
+          COUNT(*) FILTER (WHERE order_type = 'Dine In')::int             AS dine_in_count,
+          COALESCE(SUM(total_amount) FILTER (WHERE order_type = 'Dine In'), 0)::int  AS dine_in_total,
+          COUNT(*) FILTER (WHERE order_type = 'Delivery')::int            AS delivery_count,
           COALESCE(SUM(total_amount) FILTER (WHERE order_type = 'Delivery'), 0)::int AS delivery_total,
-          COUNT(*) FILTER (WHERE order_type = 'Pickup')::int AS pickup_count,
-          COALESCE(SUM(total_amount) FILTER (WHERE order_type = 'Pickup'), 0)::int AS pickup_total,
-          COUNT(*) FILTER (WHERE order_type = 'Quick Bill')::int AS quick_bill_count,
+          COUNT(*) FILTER (WHERE order_type = 'Pickup')::int              AS pickup_count,
+          COALESCE(SUM(total_amount) FILTER (WHERE order_type = 'Pickup'), 0)::int   AS pickup_total,
+          COUNT(*) FILTER (WHERE order_type = 'Quick Bill')::int          AS quick_bill_count,
           COALESCE(SUM(total_amount) FILTER (WHERE order_type = 'Quick Bill'), 0)::int AS quick_bill_total,
-          COUNT(*) FILTER (WHERE status = 'PLACED')::int AS pending_count,
-          COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed_count,
-          COUNT(*) FILTER (WHERE status = 'CANCELLED')::int AS cancelled_count
-        FROM orders WHERE created_at >= CURRENT_DATE`),
+          COUNT(*) FILTER (WHERE status = 'PLACED')::int                  AS pending_count,
+          COUNT(*) FILTER (WHERE status = 'COMPLETED')::int               AS completed_count,
+          COUNT(*) FILTER (WHERE status = 'CANCELLED')::int               AS cancelled_count,
+          COALESCE(SUM(total_amount) FILTER (WHERE status = 'CANCELLED'), 0)::int AS cancelled_total,
+          COALESCE(AVG(CASE WHEN status != 'CANCELLED' AND total_amount > 0 THEN total_amount END), 0)::int AS avg_ticket
+        FROM orders WHERE created_at BETWEEN $1 AND $2
+      `, [start, end]),
+
+      // All-time totals
       pool.query(`
         SELECT COUNT(*)::int AS total_count,
                COALESCE(SUM(total_amount), 0)::int AS total_amount
-        FROM orders WHERE status = 'COMPLETED'`),
+        FROM orders WHERE status = 'COMPLETED'
+      `),
+
+      // Previous period totals (for trend %)
       pool.query(`
-        SELECT COUNT(*)::int AS month_count,
-               COALESCE(SUM(total_amount), 0)::int AS month_total
-        FROM orders WHERE date_trunc('month', created_at) = date_trunc('month', NOW())`),
+        SELECT
+          COALESCE(SUM(total_amount), 0)::int AS prev_total,
+          COUNT(*)::int                        AS prev_count
+        FROM orders WHERE created_at BETWEEN $1 AND $2
+      `, [prevStart, prevEnd]),
+
+      // Daily / hourly trend series
+      pool.query(`
+        SELECT
+          ${trendGroup} AS period,
+          COALESCE(SUM(total_amount), 0)::int AS sales,
+          COUNT(*)::int                        AS orders
+        FROM orders
+        WHERE created_at BETWEEN $1 AND $2
+          AND status != 'CANCELLED'
+        GROUP BY ${trendGroup}
+        ORDER BY ${trendGroup} ASC
+      `, [start, end]),
+
+      // Payment method breakdown
+      pool.query(`
+        SELECT
+          COALESCE(NULLIF(TRIM(payment_method), ''), 'Other') AS mode,
+          COALESCE(SUM(total_amount), 0)::int                  AS amount,
+          COUNT(*)::int                                         AS count
+        FROM orders
+        WHERE created_at BETWEEN $1 AND $2
+          AND status != 'CANCELLED'
+        GROUP BY payment_method
+        ORDER BY amount DESC
+        LIMIT 6
+      `, [start, end]),
+
+      // Top items by quantity sold
+      pool.query(`
+        SELECT oi.name, SUM(oi.quantity)::int AS qty
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        WHERE o.created_at BETWEEN $1 AND $2
+          AND o.status != 'CANCELLED'
+        GROUP BY oi.name
+        ORDER BY qty DESC
+        LIMIT 5
+      `, [start, end]),
     ]);
 
+    const p  = periodResult.rows[0];
+    const pr = prevResult.rows[0];
+
+    // ── Compute trend percentages ───────────────────────────────────────────
+    const calcTrend = (curr, prev) =>
+      prev > 0 ? Math.round(((curr - prev) / prev) * 100) : (curr > 0 ? 100 : 0);
+
+    const salesTrend = calcTrend(p.period_total, pr.prev_total);
+    const countTrend = calcTrend(p.period_count, pr.prev_count);
+
+    // ── Build today-compatible payload ──────────────────────────────────────
+    const todayCompat = {
+      today_count:       p.period_count,
+      today_total:       p.period_total,
+      dine_in_count:     p.dine_in_count,
+      dine_in_total:     p.dine_in_total,
+      delivery_count:    p.delivery_count,
+      delivery_total:    p.delivery_total,
+      pickup_count:      p.pickup_count,
+      pickup_total:      p.pickup_total,
+      quick_bill_count:  p.quick_bill_count,
+      quick_bill_total:  p.quick_bill_total,
+      pending_count:     p.pending_count,
+      completed_count:   p.completed_count,
+      cancelled_count:   p.cancelled_count,
+      cancelled_total:   p.cancelled_total,
+      avg_ticket:        p.avg_ticket,
+    };
+
     res.json({
-      today: todayResult.rows[0],
+      period: { start: start.toISOString(), end: end.toISOString(), isSingleDay },
+      today:   todayCompat,
       allTime: allTimeResult.rows[0],
-      thisMonth: monthResult.rows[0],
+      trend:   trendResult.rows.map((r) => ({
+        period: r.period,
+        sales:  r.sales,
+        orders: r.orders,
+      })),
+      payments: paymentResult.rows,
+      topItems: topItemsResult.rows,
+      meta: {
+        salesTrend,
+        countTrend,
+        prevTotal: pr.prev_total,
+        prevCount: pr.prev_count,
+      },
     });
   } catch (err) {
     next(err);
@@ -380,6 +518,88 @@ router.get('/:id/receipt', optionalAuth, async (req, res, next) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// POST /api/orders/:id/payment/:method
+// Handles cash-confirm, upi-confirm, card-confirm, etc. from the mobile app.
+// Records payment and marks order COMPLETED if it isn't already.
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post('/:id/payment/:method', optionalAuth, async (req, res, next) => {
+  try {
+    const { id: orderId } = req.params;
+    const paymentMethod = req.params.method.replace(/-confirm$/i, '').toUpperCase();
+
+    const result = await pool.query(
+      'SELECT id, status, customer_id AS "customerId" FROM orders WHERE id = $1',
+      [orderId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    const { status: currentStatus, customerId } = result.rows[0];
+    const COMPLETABLE = ['PLACED', 'ACCEPTED', 'CONFIRMED', 'PREPARING', 'READY'];
+    const shouldComplete = COMPLETABLE.includes(currentStatus);
+
+    if (shouldComplete) {
+      await pool.query(
+        `UPDATE orders
+         SET payment_status = 'paid',
+             payment_method  = $1,
+             status          = 'COMPLETED',
+             completed_at    = NOW(),
+             updated_at      = NOW()
+         WHERE id = $2`,
+        [paymentMethod, orderId]
+      );
+
+      try {
+        const client = await getTemporalClient();
+        await client.getHandle(orderId).signal('setStatus', 'COMPLETED');
+      } catch (_) {}
+
+      broadcast(orderId, {
+        orderId,
+        status: 'COMPLETED',
+        timestamp: new Date().toISOString(),
+        message: getStatusMessage('COMPLETED'),
+      });
+
+      // Start review workflow so the customer can rate their order within 30 days
+      if (customerId) {
+        try {
+          const client = await getTemporalClient();
+          await client.start(reviewWorkflow, {
+            taskQueue: config.temporal.taskQueue,
+            workflowId: `review-${orderId}`,
+            args: [orderId, customerId],
+          });
+        } catch (_) {}
+      }
+    } else {
+      await pool.query(
+        `UPDATE orders
+         SET payment_status = 'paid',
+             payment_method  = $1,
+             updated_at      = NOW()
+         WHERE id = $2`,
+        [paymentMethod, orderId]
+      );
+    }
+
+    res.json({
+      success:       true,
+      orderId,
+      paymentMethod,
+      paymentStatus: 'paid',
+      orderStatus:   shouldComplete ? 'COMPLETED' : currentStatus,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // POST /api/orders/:id/apply-discount
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -405,6 +625,13 @@ router.post('/:id/status', async (req, res, next) => {
   }
 
   try {
+    // Signal Temporal FIRST so the signal is buffered in the workflow queue even if the
+    // order row doesn't exist in the DB yet (race with the createOrder Temporal activity).
+    try {
+      const client = await getTemporalClient();
+      await client.getHandle(orderId).signal('setStatus', newStatus);
+    } catch (_) {}
+
     const updateResult = await pool.query(
       `UPDATE orders
        SET status = $1, updated_at = NOW(),
@@ -415,15 +642,9 @@ router.post('/:id/status', async (req, res, next) => {
     );
 
     if (updateResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Order not found' });
+      // Row not in DB yet — Temporal will create it and then process the signal above.
+      return res.json({ orderId, status: newStatus, updated: false });
     }
-
-    // Signal temporal workflow
-    try {
-      const client = await getTemporalClient();
-      const handle = client.getHandle(orderId);
-      await handle.signal('setStatus', newStatus);
-    } catch (_) {}
 
     // Broadcast to WebSocket clients watching this order
     broadcast(orderId, {
@@ -433,23 +654,31 @@ router.post('/:id/status', async (req, res, next) => {
       message: getStatusMessage(newStatus),
     });
 
-    // Create in-app notification for customer
+    // Notify customer and start review workflow on completion
     try {
       const orderInfo = await pool.query(
         'SELECT customer_id FROM orders WHERE id = $1',
         [orderId]
       );
-      if (orderInfo.rows[0]?.customer_id) {
+      const customerId = orderInfo.rows[0]?.customer_id;
+
+      if (customerId) {
+        // In-app notification
         await pool.query(
           `INSERT INTO notifications (customer_id, title, body, type, related_order_id)
            VALUES ($1, $2, $3, 'order_update', $4)`,
-          [
-            orderInfo.rows[0].customer_id,
-            `Order ${newStatus.toLowerCase()}`,
-            getStatusMessage(newStatus),
-            orderId,
-          ]
-        ).catch(() => {}); // Notifications table may not exist yet
+          [customerId, `Order ${newStatus.toLowerCase()}`, getStatusMessage(newStatus), orderId]
+        ).catch(() => {});
+
+        // Start review workflow when order finishes
+        if (['COMPLETED', 'DELIVERED'].includes(newStatus)) {
+          const client = await getTemporalClient();
+          await client.start(reviewWorkflow, {
+            taskQueue: config.temporal.taskQueue,
+            workflowId: `review-${orderId}`,
+            args: [orderId, customerId],
+          }).catch(() => {});
+        }
       }
     } catch (_) {}
 

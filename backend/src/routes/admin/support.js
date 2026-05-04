@@ -1,6 +1,9 @@
 const { Router } = require('express');
 const { pool } = require('../../db');
 const { verifyAdmin, verifyAdminRole } = require('../../middleware/auth');
+const { getTemporalClient } = require('../../temporal/client');
+const { refundWorkflow } = require('../../temporal/workflows');
+const { config } = require('../../config');
 
 const router = Router();
 router.use(verifyAdmin);
@@ -13,7 +16,7 @@ router.get('/tickets', async (req, res, next) => {
     const conditions = [];
     const params = [];
 
-    if (status) { params.push(status); conditions.push(`st.status = $${params.length}`); }
+    if (status)   { params.push(status);   conditions.push(`st.status = $${params.length}`); }
     if (priority) { params.push(priority); conditions.push(`st.priority = $${params.length}`); }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -56,7 +59,6 @@ router.get('/tickets/:id', async (req, res, next) => {
     ]);
 
     if (ticketResult.rows.length === 0) return res.status(404).json({ message: 'Ticket not found' });
-
     res.json({ data: { ...ticketResult.rows[0], responses: responsesResult.rows } });
   } catch (err) { next(err); }
 });
@@ -119,27 +121,83 @@ router.get('/refunds', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// POST /api/admin/support/refunds — create refund and start Temporal refundWorkflow
 router.post('/refunds', verifyAdminRole('owner', 'manager'), async (req, res, next) => {
   try {
     const { orderId, amount, reason, paymentId } = req.body;
-    if (!orderId || !amount) return res.status(400).json({ message: 'orderId and amount are required' });
+    if (!orderId || !amount) {
+      return res.status(400).json({ message: 'orderId and amount are required' });
+    }
 
     const amountCents = Math.round(parseFloat(amount));
+
+    // Resolve paymentId if not provided
+    let resolvedPaymentId = paymentId;
+    if (!resolvedPaymentId) {
+      const paymentRow = await pool.query(
+        `SELECT id FROM payments WHERE order_id = $1 AND status = 'completed' LIMIT 1`,
+        [orderId]
+      );
+      resolvedPaymentId = paymentRow.rows[0]?.id || null;
+    }
 
     const result = await pool.query(
       `INSERT INTO refunds (order_id, payment_id, amount_cents, reason, status)
        VALUES ($1, $2, $3, $4, 'pending')
        RETURNING id, order_id AS "orderId", amount_cents AS "amountCents", status`,
-      [orderId, paymentId || null, amountCents, reason || null]
+      [orderId, resolvedPaymentId || null, amountCents, reason || null]
     );
 
-    // Update order status
+    const refund = result.rows[0];
+
+    // Start refundWorkflow in Temporal
+    try {
+      const client = await getTemporalClient();
+      await client.start(refundWorkflow, {
+        taskQueue: config.temporal.taskQueue,
+        workflowId: `refund-${refund.id}`,
+        args: [orderId, resolvedPaymentId, amountCents, reason || null],
+      });
+    } catch (_) {}
+
+    // Mark order as refunding
     await pool.query(
-      `UPDATE orders SET status = 'CANCELLED', payment_status = 'REFUNDED', updated_at = NOW() WHERE id = $1`,
+      `UPDATE orders SET payment_status = 'REFUNDING', updated_at = NOW() WHERE id = $1`,
       [orderId]
     );
 
-    res.status(201).json({ data: result.rows[0] });
+    res.status(201).json({ data: refund });
+  } catch (err) { next(err); }
+});
+
+// POST /api/admin/support/refunds/:id/confirm — signal refundWorkflow that gateway confirmed
+router.post('/refunds/:id/confirm', verifyAdminRole('owner', 'manager'), async (req, res, next) => {
+  try {
+    const refundResult = await pool.query(
+      `SELECT id, order_id FROM refunds WHERE id = $1`,
+      [req.params.id]
+    );
+    if (refundResult.rows.length === 0) {
+      return res.status(404).json({ message: 'Refund not found' });
+    }
+
+    // Signal the Temporal refundWorkflow
+    try {
+      const client = await getTemporalClient();
+      await client.getHandle(`refund-${req.params.id}`).signal('refundConfirmed');
+    } catch (_) {}
+
+    // Also update directly in case workflow already completed
+    await pool.query(
+      `UPDATE refunds SET status = 'completed', processed_at = NOW() WHERE id = $1`,
+      [req.params.id]
+    );
+    await pool.query(
+      `UPDATE orders SET payment_status = 'REFUNDED', updated_at = NOW() WHERE id = $1`,
+      [refundResult.rows[0].order_id]
+    );
+
+    res.json({ data: { id: req.params.id, status: 'completed' } });
   } catch (err) { next(err); }
 });
 
