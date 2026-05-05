@@ -1,4 +1,5 @@
 const http = require('http');
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
@@ -28,6 +29,12 @@ const adminAnalyticsRouter = require('./routes/admin/analytics');
 const adminSupportRouter = require('./routes/admin/support');
 const adminUsersRouter = require('./routes/admin/users');
 
+// ── Backoffice route modules ───────────────────────────────────────────────
+const backofficeCategories = require('./routes/backoffice/categories');
+const backofficeItems      = require('./routes/backoffice/items');
+const backofficeAnalytics  = require('./routes/backoffice/analytics');
+const backofficeUploads    = require('./routes/backoffice/uploads');
+
 const { addOrderClient, removeOrderClient, addKdsClient, removeKdsClient } =
   require('./websockets/orderBroadcaster');
 
@@ -36,7 +43,10 @@ const { addOrderClient, removeOrderClient, addKdsClient, removeKdsClient } =
 const app = express();
 
 app.use(cors({ origin: '*' }));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '10mb' }));
+
+// ── Static file serving (uploaded images) ─────────────────────────────────
+app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
 
 // ── Health ─────────────────────────────────────────────────────────────────
 
@@ -74,6 +84,12 @@ app.use('/api/admin/users', adminUsersRouter);
 
 // Admin notification send (proxied through notifications router)
 app.use('/api/admin/notifications', notificationsRouter);
+
+// ── Backoffice routes ──────────────────────────────────────────────────────
+app.use('/api/backoffice/categories',         backofficeCategories);
+app.use('/api/backoffice/items',              backofficeItems);
+app.use('/api/backoffice/analytics',          backofficeAnalytics);
+app.use('/api/backoffice/uploads',            backofficeUploads);
 
 // ── 404 fallback ───────────────────────────────────────────────────────────
 app.use((req, res) => {
