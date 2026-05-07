@@ -1,5 +1,6 @@
 import {
   Box,
+  Chip,
   Grid,
   IconButton,
   InputAdornment,
@@ -110,20 +111,27 @@ function ItemCard({ item, activeOrder, setLineQty, onAdd }) {
           </Box>
         )}
 
-        {/* Out of stock overlay */}
+        {/* Out of stock overlay — more prominent */}
         {!item.isActive && (
           <Box sx={{
             position: 'absolute', inset: 0,
-            bgcolor: 'rgba(255,255,255,0.7)',
-            backdropFilter: 'blur(2px)',
+            bgcolor: 'rgba(255,255,255,0.72)',
+            backdropFilter: 'blur(3px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <Typography sx={{
-              fontWeight: 900, fontSize: 10, letterSpacing: '0.06em',
-              color: 'error.main', bgcolor: 'background.paper',
-              px: 1.5, py: 0.4, borderRadius: 1.5, boxShadow: 2,
+              fontWeight: 900,
+              fontSize: 12,
+              letterSpacing: '0.08em',
+              color: '#fff',
+              bgcolor: 'error.main',
+              px: 1.75,
+              py: 0.6,
+              borderRadius: 2,
+              boxShadow: `0 2px 8px ${alpha('#dc2626', 0.45)}`,
+              textTransform: 'uppercase',
             }}>
-              OUT OF STOCK
+              Out of Stock
             </Typography>
           </Box>
         )}
@@ -255,12 +263,21 @@ export function MenuBrowser() {
     [categories],
   )
 
+  // Unfiltered item count per category (ignores search / active category)
+  const itemCountByCategory = useMemo(() => {
+    const map = {}
+    for (const cat of categories) {
+      map[cat.id] = items.filter((i) => i.categoryId === cat.id).length
+    }
+    return map
+  }, [categories, items])
+
   return (
     <Box sx={{ display: 'flex', flex: 1, gap: 2, minHeight: 0 }}>
 
       {/* Category sidebar */}
       <Box sx={{
-        width: 175,
+        width: 190,
         flexShrink: 0,
         display: { xs: 'none', md: 'flex' },
         flexDirection: 'column',
@@ -292,26 +309,55 @@ export function MenuBrowser() {
             Categories
           </Typography>
           <List sx={{ p: 0 }}>
-            {sortedCategories.map((c) => (
-              <ListItemButton
-                key={c.id}
-                selected={c.id === activeCategoryId}
-                onClick={() => setActiveCategory(c.id)}
-                sx={{
-                  borderRadius: 2, mb: 0.5, py: 0.75,
-                  transition: 'all 0.15s',
-                  '&.Mui-selected': {
-                    bgcolor: 'primary.main', color: 'primary.contrastText',
-                    '&:hover': { bgcolor: 'primary.dark' },
-                  },
-                }}
-              >
-                <ListItemText
-                  primary={c.name}
-                  primaryTypographyProps={{ fontWeight: 700, fontSize: 13 }}
-                />
-              </ListItemButton>
-            ))}
+            {sortedCategories.map((c) => {
+              const count = itemCountByCategory[c.id] ?? 0
+              const isSelected = c.id === activeCategoryId
+              return (
+                <ListItemButton
+                  key={c.id}
+                  selected={isSelected}
+                  onClick={() => setActiveCategory(c.id)}
+                  sx={{
+                    borderRadius: 2, mb: 0.5, py: 0.75,
+                    pr: 1,
+                    transition: 'all 0.15s',
+                    '&.Mui-selected': {
+                      bgcolor: 'primary.main', color: 'primary.contrastText',
+                      '&:hover': { bgcolor: 'primary.dark' },
+                    },
+                  }}
+                >
+                  <ListItemText
+                    primary={c.name}
+                    primaryTypographyProps={{ fontWeight: 700, fontSize: 13 }}
+                    sx={{ mr: 0.5 }}
+                  />
+                  {/* Item count badge */}
+                  <Box
+                    component="span"
+                    sx={{
+                      minWidth: 20,
+                      height: 20,
+                      borderRadius: '10px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      px: 0.75,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      flexShrink: 0,
+                      bgcolor: isSelected
+                        ? 'rgba(255,255,255,0.22)'
+                        : 'action.selected',
+                      color: isSelected ? 'inherit' : 'text.secondary',
+                      lineHeight: 1,
+                    }}
+                  >
+                    {count}
+                  </Box>
+                </ListItemButton>
+              )
+            })}
           </List>
         </Box>
       </Box>
@@ -358,10 +404,19 @@ export function MenuBrowser() {
                   bgcolor: 'background.default',
                   borderRadius: 4, border: '2px dashed', borderColor: 'divider',
                   color: 'text.secondary',
+                  px: 4,
                 }}>
-                  <LocalDiningRoundedIcon sx={{ fontSize: 40, opacity: 0.2, mb: 1.5 }} />
-                  <Typography variant="h6" sx={{ fontWeight: 800 }}>No items found</Typography>
-                  <Typography variant="body2">Try a different category or search term.</Typography>
+                  <LocalDiningRoundedIcon sx={{ fontSize: 44, opacity: 0.18, mb: 1.5 }} />
+                  <Typography variant="h6" sx={{ fontWeight: 800, mb: 0.5 }}>No items found</Typography>
+                  <Typography variant="body2" sx={{ mb: 1 }}>
+                    Try a different category or search term.
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{ color: 'text.disabled', fontStyle: 'italic', display: 'block', maxWidth: 340, mx: 'auto' }}
+                  >
+                    Your menu will appear here once categories and items are configured in the backoffice.
+                  </Typography>
                 </Box>
               </Grid>
             )}

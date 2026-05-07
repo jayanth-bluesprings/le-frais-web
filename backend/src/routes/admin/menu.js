@@ -117,24 +117,40 @@ router.get('/items', async (req, res, next) => {
   try {
     await lazyResetIfNeeded();
 
-    const { categoryId, isAvailable } = req.query;
+    const { categoryId, isAvailable, search } = req.query;
+    const page  = Math.max(1, parseInt(req.query.page  || '1',  10));
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit || '25', 10)));
+    const offset = (page - 1) * limit;
+
     const conditions = [];
     const params = [];
 
-    if (categoryId)              { params.push(categoryId);          conditions.push(`mi.category_id = $${params.length}`); }
-    if (isAvailable !== undefined) { params.push(isAvailable === 'true'); conditions.push(`mi.is_available = $${params.length}`); }
+    if (categoryId)                { params.push(categoryId);               conditions.push(`mi.category_id = $${params.length}`); }
+    if (isAvailable !== undefined) { params.push(isAvailable === 'true');    conditions.push(`mi.is_available = $${params.length}`); }
+    if (search)                    { params.push(`%${search.trim()}%`);      conditions.push(`mi.name ILIKE $${params.length}`); }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const result = await pool.query(
-      `SELECT ${ITEM_SELECT}
-       FROM menu_items mi
-       LEFT JOIN menu_categories mc ON mc.id = mi.category_id
-       ${where}
-       ORDER BY mi.display_order ASC, mi.name ASC`,
-      params
-    );
-    res.json({ data: result.rows });
+    const [dataResult, countResult] = await Promise.all([
+      pool.query(
+        `SELECT ${ITEM_SELECT}
+         FROM menu_items mi
+         LEFT JOIN menu_categories mc ON mc.id = mi.category_id
+         ${where}
+         ORDER BY mi.display_order ASC, mi.name ASC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      ),
+      pool.query(
+        `SELECT COUNT(*) FROM menu_items mi ${where}`,
+        params
+      ),
+    ]);
+
+    res.json({
+      data: dataResult.rows,
+      meta: { total: parseInt(countResult.rows[0].count, 10), page, limit },
+    });
   } catch (err) { next(err); }
 });
 

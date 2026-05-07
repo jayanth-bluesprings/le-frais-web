@@ -4,7 +4,7 @@ export const appTheme = createTheme({
   palette: {
     mode: 'light',
     primary: {
-      main: '#6366f1', // Indigo 600
+      main: '#6366f1', // Indigo 500
       light: '#818cf8',
       dark: '#4f46e5',
       contrastText: '#ffffff',
@@ -15,8 +15,8 @@ export const appTheme = createTheme({
       dark: '#d97706',
     },
     background: {
-      default: '#f8fafc',
-      paper: '#ffffff',
+      default: '#F1F5F9',
+      paper: '#FFFFFF',
     },
     text: {
       primary: '#0f172a',
@@ -65,27 +65,59 @@ export const appTheme = createTheme({
   },
   shadows: [
     'none',
-    '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)',
-    '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
-    '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
-    '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
-    ...Array(20).fill('none'), // Filling rest with none for simplicity or can expand
+    // Level 1 — subtle lift, cards at rest
+    '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
+    // Level 2 — hovered cards, dropdowns
+    '0 4px 8px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.05)',
+    // Level 3 — modals, popovers
+    '0 8px 16px rgba(0,0,0,0.08), 0 4px 8px rgba(0,0,0,0.06)',
+    // Level 4 — floating action elements
+    '0 16px 32px rgba(0,0,0,0.10), 0 6px 12px rgba(0,0,0,0.07)',
+    // Level 5 — dialogs, overlays
+    '0 24px 48px rgba(0,0,0,0.12), 0 10px 20px rgba(0,0,0,0.08)',
+    // Levels 6-24 — progressively deeper, rarely used
+    '0 28px 56px rgba(0,0,0,0.13), 0 12px 24px rgba(0,0,0,0.09)',
+    '0 32px 64px rgba(0,0,0,0.14), 0 14px 28px rgba(0,0,0,0.10)',
+    '0 36px 72px rgba(0,0,0,0.15), 0 16px 32px rgba(0,0,0,0.10)',
+    '0 40px 80px rgba(0,0,0,0.15), 0 18px 36px rgba(0,0,0,0.11)',
+    '0 44px 88px rgba(0,0,0,0.16), 0 20px 40px rgba(0,0,0,0.11)',
+    '0 48px 96px rgba(0,0,0,0.16), 0 22px 44px rgba(0,0,0,0.12)',
+    '0 52px 104px rgba(0,0,0,0.17), 0 24px 48px rgba(0,0,0,0.12)',
+    '0 56px 112px rgba(0,0,0,0.17), 0 26px 52px rgba(0,0,0,0.13)',
+    '0 60px 120px rgba(0,0,0,0.18), 0 28px 56px rgba(0,0,0,0.13)',
+    '0 64px 128px rgba(0,0,0,0.18), 0 30px 60px rgba(0,0,0,0.14)',
+    '0 68px 136px rgba(0,0,0,0.19), 0 32px 64px rgba(0,0,0,0.14)',
+    '0 72px 144px rgba(0,0,0,0.19), 0 34px 68px rgba(0,0,0,0.15)',
+    '0 76px 152px rgba(0,0,0,0.20), 0 36px 72px rgba(0,0,0,0.15)',
+    '0 80px 160px rgba(0,0,0,0.20), 0 38px 76px rgba(0,0,0,0.16)',
+    '0 84px 168px rgba(0,0,0,0.21), 0 40px 80px rgba(0,0,0,0.16)',
+    '0 88px 176px rgba(0,0,0,0.21), 0 42px 84px rgba(0,0,0,0.17)',
+    '0 92px 184px rgba(0,0,0,0.22), 0 44px 88px rgba(0,0,0,0.17)',
+    '0 96px 192px rgba(0,0,0,0.22), 0 46px 92px rgba(0,0,0,0.18)',
+    '0 100px 200px rgba(0,0,0,0.23), 0 48px 96px rgba(0,0,0,0.18)',
   ],
   components: {
     MuiCssBaseline: {
       styleOverrides: {
         body: {
           scrollbarWidth: 'thin',
+          scrollbarColor: '#CBD5E1 transparent',
           '&::-webkit-scrollbar': { width: '6px', height: '6px' },
-          '&::-webkit-scrollbar-thumb': { backgroundColor: '#e2e8f0', borderRadius: '10px' },
+          '&::-webkit-scrollbar-track': { background: 'transparent' },
+          '&::-webkit-scrollbar-thumb': {
+            backgroundColor: '#CBD5E1',
+            borderRadius: '10px',
+            '&:hover': { backgroundColor: '#94A3B8' },
+          },
         },
       },
     },
     MuiAppBar: {
       styleOverrides: {
         root: {
-          backgroundColor: 'rgba(255, 255, 255, 0.8)',
+          backgroundColor: 'rgba(255, 255, 255, 0.85)',
           backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
           borderBottom: '1px solid rgba(0, 0, 0, 0.06)',
           color: '#0f172a',
           boxShadow: 'none',
@@ -94,32 +126,128 @@ export const appTheme = createTheme({
     },
     MuiButton: {
       styleOverrides: {
-        root: { padding: '10px 20px', transition: 'all 0.2s ease-in-out' },
+        root: {
+          padding: '8px 18px',
+          borderRadius: 10,
+          transition: 'all 0.18s ease-in-out',
+        },
         contained: {
-          boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-          '&:hover': { boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', transform: 'translateY(-1px)' },
+          boxShadow: '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
+          '&:hover': {
+            boxShadow: '0 4px 8px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.05)',
+            transform: 'translateY(-1px)',
+          },
+          '&:active': {
+            transform: 'translateY(0)',
+          },
+        },
+        outlined: {
+          borderColor: 'rgba(0,0,0,0.12)',
+          '&:hover': { borderColor: 'rgba(0,0,0,0.22)' },
         },
       },
     },
     MuiCard: {
       styleOverrides: {
         root: {
-          border: '1px solid rgba(0, 0, 0, 0.03)',
-          boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05)',
-          borderRadius: 24,
+          border: '1px solid rgba(0, 0, 0, 0.06)',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
+          borderRadius: 16,
+          transition: 'box-shadow 0.18s ease, transform 0.18s ease',
+        },
+      },
+    },
+    MuiCardContent: {
+      styleOverrides: {
+        root: {
+          '&:last-child': { paddingBottom: 16 },
         },
       },
     },
     MuiPaper: {
       styleOverrides: {
         root: { borderRadius: 16 },
+        elevation1: {
+          boxShadow: '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
+        },
+        elevation2: {
+          boxShadow: '0 4px 8px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.05)',
+        },
+        elevation3: {
+          boxShadow: '0 8px 16px rgba(0,0,0,0.08), 0 4px 8px rgba(0,0,0,0.06)',
+        },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          borderRadius: 8,
+          fontWeight: 600,
+          fontSize: 12,
+        },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: {
+          fontSize: 13,
+          borderColor: 'rgba(0,0,0,0.05)',
+          padding: '10px 16px',
+        },
+        head: {
+          fontWeight: 600,
+          fontSize: 13,
+          color: '#64748b',
+          backgroundColor: '#F8FAFC',
+          textTransform: 'uppercase',
+          letterSpacing: '0.04em',
+        },
+      },
+    },
+    MuiTableRow: {
+      styleOverrides: {
+        root: {
+          '&:hover': { backgroundColor: 'rgba(99,102,241,0.03)' },
+          '&:last-child td': { borderBottom: 0 },
+        },
       },
     },
     MuiListItemButton: {
       styleOverrides: {
-        root: { borderRadius: 12, margin: '4px 8px', transition: 'all 0.2s ease' },
+        root: {
+          borderRadius: 10,
+          margin: '2px 8px',
+          transition: 'all 0.18s ease',
+        },
+      },
+    },
+    MuiTextField: {
+      styleOverrides: {
+        root: {
+          '& .MuiOutlinedInput-root': {
+            borderRadius: 10,
+            '& fieldset': { borderColor: 'rgba(0,0,0,0.12)' },
+            '&:hover fieldset': { borderColor: 'rgba(0,0,0,0.22)' },
+          },
+        },
+      },
+    },
+    MuiTooltip: {
+      styleOverrides: {
+        tooltip: {
+          borderRadius: 8,
+          fontSize: 12,
+          fontWeight: 600,
+          backgroundColor: '#0F172A',
+          padding: '6px 10px',
+        },
+        arrow: { color: '#0F172A' },
+      },
+    },
+    MuiDivider: {
+      styleOverrides: {
+        root: { borderColor: 'rgba(0,0,0,0.06)' },
       },
     },
   },
 })
-

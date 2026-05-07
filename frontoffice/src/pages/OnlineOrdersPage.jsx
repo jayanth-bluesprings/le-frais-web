@@ -791,7 +791,7 @@ export function OnlineOrdersPage() {
       <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2 }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 900, letterSpacing: '-0.04em' }}>
-            Kitchen Display
+            Kitchen Display & Order Queue
           </Typography>
           <Stack direction="row" spacing={2.5} alignItems="center" sx={{ mt: 0.5 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>

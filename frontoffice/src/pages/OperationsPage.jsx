@@ -102,8 +102,8 @@ export function OperationsPage() {
       {/* Page Header */}
       <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 900, letterSpacing: '-0.04em' }}>Command Center</Typography>
-          <Typography variant="body2" color="text.secondary">Mission-critical settings and operational controls.</Typography>
+          <Typography variant="h4" sx={{ fontWeight: 900, letterSpacing: '-0.04em' }}>Settings & Operations</Typography>
+          <Typography variant="body2" color="text.secondary">Manage menu, staff, customers, and daily operations.</Typography>
         </Box>
         <Stack direction="row" spacing={1.5}>
           <Button
@@ -191,7 +191,7 @@ export function OperationsPage() {
         <Grid container spacing={3}>
           <Grid size={{ xs: 12, md: 6, lg: 4 }}>
             <OpsCard
-              title="Patron Database"
+              title="Customer Database"
               subtitle="Customer history & preferences"
               icon={<PeopleAltRoundedIcon />}
               onClick={() => setToast('CRM database loaded')}
