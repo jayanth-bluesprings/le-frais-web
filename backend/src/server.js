@@ -30,10 +30,14 @@ const adminSupportRouter = require('./routes/admin/support');
 const adminUsersRouter = require('./routes/admin/users');
 
 // ── Backoffice route modules ───────────────────────────────────────────────
-const backofficeCategories = require('./routes/backoffice/categories');
-const backofficeItems      = require('./routes/backoffice/items');
-const backofficeAnalytics  = require('./routes/backoffice/analytics');
-const backofficeUploads    = require('./routes/backoffice/uploads');
+const backofficeCategories   = require('./routes/backoffice/categories');
+const backofficeItems        = require('./routes/backoffice/items');
+const backofficeAnalytics    = require('./routes/backoffice/analytics');
+const backofficeUploads      = require('./routes/backoffice/uploads');
+const backofficeIntegrations = require('./routes/backoffice/integrations');
+
+const webhookSwiggy = require('./routes/webhooks/swiggy');
+const webhookZomato = require('./routes/webhooks/zomato');
 
 const { addOrderClient, removeOrderClient, addKdsClient, removeKdsClient } =
   require('./websockets/orderBroadcaster');
@@ -90,6 +94,11 @@ app.use('/api/backoffice/categories',         backofficeCategories);
 app.use('/api/backoffice/items',              backofficeItems);
 app.use('/api/backoffice/analytics',          backofficeAnalytics);
 app.use('/api/backoffice/uploads',            backofficeUploads);
+app.use('/api/backoffice/integrations',       backofficeIntegrations);
+
+// ── Aggregator webhooks (public — no auth, verified by HMAC) ─────────────────
+app.use('/api/webhooks/swiggy',  webhookSwiggy);
+app.use('/api/webhooks/zomato',  webhookZomato);
 
 // ── 404 fallback ───────────────────────────────────────────────────────────
 app.use((req, res) => {

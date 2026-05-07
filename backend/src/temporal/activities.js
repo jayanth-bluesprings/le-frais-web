@@ -17,6 +17,7 @@ async function createOrder(payload) {
     paymentMethod = 'CARD',
     discount = 0,
     deliveryCharge = 0,
+    source = 'direct',
   } = payload;
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -36,8 +37,8 @@ async function createOrder(payload) {
          (id, customer_id, order_type, table_number, customer_name, phone,
           delivery_address, status, payment_status, payment_method,
           subtotal, gst, service_charge, delivery_charge, discount,
-          total_amount, special_instructions, estimated_time)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+          total_amount, special_instructions, estimated_time, source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        ON CONFLICT (id) DO UPDATE SET
          total_amount = EXCLUDED.total_amount,
          updated_at   = NOW()`,
@@ -45,7 +46,7 @@ async function createOrder(payload) {
         orderId, customerId, orderType, tableNumber, customerName, phone,
         deliveryAddress, 'PLACED', 'PENDING', paymentMethod,
         subtotal, gst, serviceCharge, deliveryCharge, discount,
-        totalAmount, specialInstructions, estimatedTime,
+        totalAmount, specialInstructions, estimatedTime, source,
       ]
     );
 
