@@ -1,4 +1,4 @@
-const API_BASE = `http://${window.location.hostname}:4000/api`
+const API_BASE = import.meta.env.VITE_API_BASE ?? 'https://le-frais-backend.onrender.com/api'
 
 export async function fetchOrders() {
   const response = await fetch(`${API_BASE}/orders`)

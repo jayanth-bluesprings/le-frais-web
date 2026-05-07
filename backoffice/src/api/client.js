@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const client = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_BASE ?? 'https://le-frais-backend.onrender.com/api',
   headers: { 'Content-Type': 'application/json' },
   timeout: 30_000,
 });

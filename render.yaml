@@ -1,0 +1,58 @@
+services:
+
+  # ── Backend API ───────────────────────────────────────────────────────────────
+  - type: web
+    name: le-frais-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install && npm run migrate
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false          # set in Render dashboard
+      - key: JWT_SECRET
+        sync: false          # set in Render dashboard
+      - key: DISABLE_TEMPORAL
+        value: "true"
+      - key: PAYMENT_GATEWAY
+        value: mock
+      - key: JWT_ACCESS_EXPIRY
+        value: 24h
+      - key: JWT_REFRESH_EXPIRY
+        value: 30d
+
+  # ── Frontoffice — POS / Staff App ─────────────────────────────────────────────
+  - type: web
+    name: le-frais-frontoffice
+    runtime: static
+    plan: free
+    rootDir: frontoffice
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE
+        value: https://le-frais-backend.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  # ── Backoffice — Admin Dashboard ──────────────────────────────────────────────
+  - type: web
+    name: le-frais-backoffice
+    runtime: static
+    plan: free
+    rootDir: backoffice
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE
+        value: https://le-frais-backend.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
