@@ -24,7 +24,7 @@ import StatCard from '../../components/ui/StatCard.jsx';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const rs = (cents) => `Rs ${(cents / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+const rs = (v) => `Rs ${Number(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 const num = (n) => Number(n ?? 0);
 
 const CHART_COLORS = ['#16A34A', '#0EA5E9', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899'];
@@ -69,7 +69,7 @@ function PaymentBar({ method, count, amountCents, percentage, color }) {
           {method.replace(/_/g, ' ')} ({count})
         </Typography>
         <Typography variant="body2" sx={{ fontWeight: 700 }}>
-          {rs(amountCents)} ({percentage}%)
+          {rs(amountCents / 100)} ({percentage}%)
         </Typography>
       </Box>
       <LinearProgress
@@ -108,7 +108,7 @@ function HourlyChart({ data, loading }) {
           interval={1}
         />
         <YAxis
-          tickFormatter={(v) => `Rs ${(v / 100).toFixed(0)}`}
+          tickFormatter={(v) => `Rs ${Number(v).toFixed(0)}`}
           tick={{ fontSize: 10, fill: '#94A3B8' }}
           tickLine={false}
           axisLine={false}

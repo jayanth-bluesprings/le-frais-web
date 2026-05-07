@@ -6,17 +6,15 @@ function roundMoney(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100
 }
 
-function calcTotals(lines) {
+const GST_RATE = 0.05
+
+function calcTotals(lines, discountAmt = 0) {
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0)
-  const discount = 0
-  const tax = 0
-  const total = subtotal - discount + tax
-  return {
-    subtotal: roundMoney(subtotal),
-    discount: roundMoney(discount),
-    tax: roundMoney(tax),
-    total: roundMoney(total),
-  }
+  const discount = roundMoney(Math.min(Math.max(Number(discountAmt) || 0, 0), subtotal))
+  const taxable  = subtotal - discount
+  const tax      = roundMoney(Math.round(taxable * GST_RATE))
+  const total    = roundMoney(taxable + tax)
+  return { subtotal: roundMoney(subtotal), discount, tax, total }
 }
 
 function generateUUID() {
@@ -355,37 +353,74 @@ export const usePosStore = create((set, get) => ({
       set(next)
     },
 
-    settleOrder(orderId, paymentMode = 'Cash', customerOverride = null) {
+    settleOrder(orderId, paymentMode = 'Cash', customerOverride = null, discountAmt = 0) {
       const state = get()
       const next = cloneMutableState(state)
       const order = next.orders.find((o) => o.id === orderId)
       if (!order) return
-      const totals = calcTotals(order.lines)
+      const totals = calcTotals(order.lines, discountAmt)
       const billNo = next.counters.nextBillNo
       next.counters.nextBillNo += 1
 
-      const resolvedName = customerOverride?.name || order.customer?.name || 'Walk-in'
+      const resolvedName  = customerOverride?.name  || order.customer?.name  || 'Walk-in'
       const resolvedPhone = customerOverride?.phone || order.customer?.phone || ''
+
+      // Auto-create local KOT if items were never sent to kitchen
+      if (!order.kdsSentAt && order.lines.length > 0) {
+        const kotNo = next.counters.nextKotNo
+        next.counters.nextKotNo += 1
+        const now   = new Date().toISOString()
+        const today = now.slice(0, 10)
+
+        order.kots.unshift({
+          id: newId('kot'), kotNo, createdAt: now, status: 'sent',
+          lines: order.lines.map((l) => ({ ...l })),
+        })
+        const newSentQtys = {}
+        order.lines.forEach((l) => { newSentQtys[l.id] = l.qty })
+        order.sentLineQtys = newSentQtys
+        order.kdsSentAt    = now
+
+        // Daily limit tracking for auto-KOT items
+        order.lines.forEach((line) => {
+          const itemIdx = next.items.findIndex((i) => i.id === line.itemId)
+          if (itemIdx < 0) return
+          const item = next.items[itemIdx]
+          if (!item.dailyLimit) return
+          const prevSold = item.soldTodayDate === today ? (item.soldToday || 0) : 0
+          const newSold  = prevSold + line.qty
+          next.items[itemIdx] = {
+            ...item,
+            soldToday:     newSold,
+            soldTodayDate: today,
+            isActive:      newSold >= item.dailyLimit ? false : item.isActive,
+          }
+        })
+      }
 
       next.bills.unshift({
         id: newId('bill'),
         billNo,
-        tableName: order.tableName,
-        type: order.type,
-        status: 'Fulfilled',
+        tableName:    order.tableName,
+        type:         order.type,
+        status:       'Fulfilled',
         customerName: resolvedName,
-        phone: resolvedPhone,
+        phone:        resolvedPhone,
         paymentMode,
-        amount: totals.total,
-        discount: totals.discount,
-        tax: totals.tax,
-        createdAt: new Date().toISOString(),
+        subtotal:     totals.subtotal,
+        discount:     totals.discount,
+        tax:          totals.tax,
+        amount:       totals.total,
+        lines:        order.lines.map((l) => ({ name: l.name, qty: l.qty, price: l.price, notes: l.notes || '' })),
+        handedOver:   order.type === 'Quick Bill',
+        orderId:      order.id,
+        createdAt:    new Date().toISOString(),
       })
 
       // Capture kitchen state BEFORE mutating the order object
-      // If kitchen already marked READY or COMPLETED, we signal COMPLETED after settle.
-      // Otherwise we just create/send the order to KDS as PLACED — the kitchen drives completion.
-      const kitchenAlreadyDone = order.kdsSentAt && ['READY', 'COMPLETED'].includes(order.backendStatus)
+      // kitchenAlreadyDone is true only when the kitchen explicitly confirmed READY/COMPLETED
+      // via the KDS flow (not via the auto-KOT fallback above).
+      const kitchenAlreadyDone = order.kdsSentAt && order.backendStatus !== null && ['READY', 'COMPLETED'].includes(order.backendStatus)
 
       order.status = 'billed'
       order.backendStatus = 'COMPLETED'
@@ -457,6 +492,31 @@ export const usePosStore = create((set, get) => ({
       saveState(stripUi(next))
       set(next)
       posToggleItem(itemId).catch(() => {})
+    },
+
+    updateLineNote(orderId, lineId, note) {
+      const state = get()
+      const next  = cloneMutableState(state)
+      const order = next.orders.find((o) => o.id === orderId)
+      if (!order) return
+      const line  = order.lines.find((l) => l.id === lineId)
+      if (!line) return
+      line.notes      = note
+      order.updatedAt = new Date().toISOString()
+      saveState(stripUi(next))
+      set(next)
+    },
+
+    markHandedOver(billId) {
+      const state = get()
+      const next  = cloneMutableState(state)
+      const idx   = next.bills.findIndex((b) => b.id === billId)
+      if (idx < 0) return
+      const bill = next.bills[idx]
+      next.bills[idx] = { ...bill, handedOver: true }
+      saveState(stripUi(next))
+      set(next)
+      if (bill.orderId) updateOrderStatus(bill.orderId, 'COMPLETED').catch(console.error)
     },
 
     resetDailyLimits() {
