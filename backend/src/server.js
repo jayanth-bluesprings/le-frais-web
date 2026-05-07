@@ -35,6 +35,11 @@ const backofficeItems        = require('./routes/backoffice/items');
 const backofficeAnalytics    = require('./routes/backoffice/analytics');
 const backofficeUploads      = require('./routes/backoffice/uploads');
 const backofficeIntegrations = require('./routes/backoffice/integrations');
+const backofficeStaff        = require('./routes/backoffice/staff');
+const backofficeCustomers    = require('./routes/backoffice/customers');
+const backofficeDiscounts    = require('./routes/backoffice/discounts');
+const backofficeReviews      = require('./routes/backoffice/reviews');
+const backofficeSettings     = require('./routes/backoffice/settings');
 
 const webhookSwiggy = require('./routes/webhooks/swiggy');
 const webhookZomato = require('./routes/webhooks/zomato');
@@ -95,6 +100,11 @@ app.use('/api/backoffice/items',              backofficeItems);
 app.use('/api/backoffice/analytics',          backofficeAnalytics);
 app.use('/api/backoffice/uploads',            backofficeUploads);
 app.use('/api/backoffice/integrations',       backofficeIntegrations);
+app.use('/api/backoffice/staff',              backofficeStaff);
+app.use('/api/backoffice/customers',          backofficeCustomers);
+app.use('/api/backoffice/discounts',          backofficeDiscounts);
+app.use('/api/backoffice/reviews',            backofficeReviews);
+app.use('/api/backoffice/settings',           backofficeSettings);
 
 // ── Aggregator webhooks (public — no auth, verified by HMAC) ─────────────────
 app.use('/api/webhooks/swiggy',  webhookSwiggy);

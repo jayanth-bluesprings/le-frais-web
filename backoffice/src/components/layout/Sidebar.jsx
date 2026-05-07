@@ -28,6 +28,10 @@ import {
   History as HistoryIcon,
   Settings as SettingsIcon,
   MenuBook as MenuBookIcon,
+  Group as GroupIcon,
+  LocalOffer as LocalOfferIcon,
+  Star as StarIcon,
+  ManageAccounts as ManageAccountsIcon,
   ExpandLess, ExpandMore,
   Logout as LogoutIcon,
 } from '@mui/icons-material';
@@ -99,7 +103,11 @@ const NAV = [
   {
     label: 'CRM Hub',
     icon: <PeopleAltIcon {...sm} />,
-    path: '#',
+    children: [
+      { label: 'Customers',  icon: <GroupIcon {...sm} />,         path: '/customers' },
+      { label: 'Discounts',  icon: <LocalOfferIcon {...sm} />,    path: '/discounts' },
+      { label: 'Reviews',    icon: <StarIcon {...sm} />,          path: '/reviews' },
+    ],
     isNew: true,
   },
   {
@@ -132,7 +140,10 @@ const NAV = [
   {
     label: 'Settings',
     icon: <SettingsIcon {...sm} />,
-    expand: true,
+    children: [
+      { label: 'Staff Management', icon: <ManageAccountsIcon {...sm} />, path: '/staff' },
+      { label: 'Restaurant Config', icon: <TuneIcon {...sm} />,          path: '/settings' },
+    ],
   },
 ];
 

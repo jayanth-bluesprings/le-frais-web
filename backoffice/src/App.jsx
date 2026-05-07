@@ -9,6 +9,11 @@ import BulkUploadPage from './pages/menu/BulkUploadPage.jsx';
 import IntegrationsPage from './pages/integrations/IntegrationsPage.jsx';
 import UnifiedMenuPage from './pages/menu/UnifiedMenuPage.jsx';
 import LiveOrdersPage from './pages/orders/LiveOrdersPage.jsx';
+import StaffPage from './pages/staff/StaffPage.jsx';
+import CustomersPage from './pages/customers/CustomersPage.jsx';
+import DiscountsPage from './pages/discounts/DiscountsPage.jsx';
+import ReviewsPage from './pages/reviews/ReviewsPage.jsx';
+import SettingsPage from './pages/settings/SettingsPage.jsx';
 
 function RequireAuth({ children }) {
   const token = useAuthStore((s) => s.token);
@@ -36,6 +41,11 @@ export default function App() {
         <Route path="menu/items" element={<ItemsPage />} />
         <Route path="menu/bulk-upload" element={<BulkUploadPage />} />
         <Route path="integrations" element={<IntegrationsPage />} />
+        <Route path="staff" element={<StaffPage />} />
+        <Route path="customers" element={<CustomersPage />} />
+        <Route path="discounts" element={<DiscountsPage />} />
+        <Route path="reviews" element={<ReviewsPage />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
