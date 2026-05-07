@@ -4,6 +4,7 @@ const { pool } = require('../db');
 const { config } = require('../config');
 const { getTemporalClient } = require('../temporal/client');
 const { orderWorkflow, reviewWorkflow } = require('../temporal/workflows');
+const { createOrder: createOrderDirect } = require('../temporal/activities');
 const { verifyToken, verifyAdmin, optionalAuth } = require('../middleware/auth');
 const { broadcast } = require('../websockets/orderBroadcaster');
 const { applyDiscount } = require('./discounts');
@@ -335,6 +336,12 @@ router.post('/', optionalAuth, async (req, res, next) => {
   };
 
   try {
+    if (config.temporal.disabled) {
+      // Temporal not configured — run the DB activity directly
+      await createOrderDirect(payload);
+      return res.status(201).json({ orderId });
+    }
+
     const client = await getTemporalClient();
     try {
       await client.start(orderWorkflow, {
@@ -348,6 +355,13 @@ router.post('/', optionalAuth, async (req, res, next) => {
 
     return res.status(201).json({ orderId });
   } catch (err) {
+    // Temporal connection error at runtime — fall back to direct insert
+    if (!config.temporal.disabled && err.code === 'UNAVAILABLE') {
+      try {
+        await createOrderDirect(payload);
+        return res.status(201).json({ orderId });
+      } catch (dbErr) { return next(dbErr); }
+    }
     next(err);
   }
 });

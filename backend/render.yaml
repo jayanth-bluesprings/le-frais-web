@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: le-frais-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run migrate
+    startCommand: npm start
+    healthCheckPath: /health
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      # Render injects PORT automatically — do not hard-code it
+      # - key: PORT
+      #   value: "4000"
+
+      # Set these in the Render dashboard (never commit real secrets)
+      - key: DATABASE_URL
+        sync: false          # fill in Render dashboard
+
+      - key: JWT_SECRET
+        sync: false          # fill in Render dashboard — use a long random string
+
+      # Temporal is not available on Render — run direct DB mode
+      - key: DISABLE_TEMPORAL
+        value: "true"
+
+      # Payment gateway — keep mock unless you configure Stripe/Razorpay
+      - key: PAYMENT_GATEWAY
+        value: mock
+
+      # Optional overrides
+      - key: JWT_ACCESS_EXPIRY
+        value: 24h
+      - key: JWT_REFRESH_EXPIRY
+        value: 30d

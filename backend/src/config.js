@@ -12,9 +12,10 @@ const config = {
     database: process.env.DB_NAME || 'app_db',
   },
   temporal: {
-    address: process.env.TEMPORAL_ADDRESS || 'localhost:7233',
+    address:  process.env.TEMPORAL_ADDRESS || 'localhost:7233',
     namespace: process.env.TEMPORAL_NAMESPACE || 'default',
     taskQueue: process.env.TEMPORAL_TASK_QUEUE || 'orders',
+    disabled: process.env.DISABLE_TEMPORAL === 'true',
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'le-frais-dev-secret-change-in-production',
