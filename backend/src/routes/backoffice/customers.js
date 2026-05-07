@@ -13,7 +13,8 @@ router.get('/', async (req, res, next) => {
     const params = [];
 
     const where = search
-      ? (params.push(`%${search}%`), `WHERE c.name ILIKE $1 OR c.email ILIKE $1 OR c.phone ILIKE $1`)
+      ? (params.push(`%${search}%`),
+         `WHERE (c.first_name || ' ' || c.last_name) ILIKE $1 OR c.email ILIKE $1 OR c.phone ILIKE $1`)
       : '';
 
     params.push(limit, offset);
@@ -22,10 +23,12 @@ router.get('/', async (req, res, next) => {
 
     const { rows } = await pool.query(
       `SELECT
-         c.id, c.name, c.email, c.phone, c.created_at,
-         COUNT(o.id)::int          AS total_orders,
-         COALESCE(SUM(o.total_amount), 0)::numeric AS total_spent,
-         MAX(o.created_at)         AS last_order_at
+         c.id,
+         TRIM(COALESCE(c.first_name,'') || ' ' || COALESCE(c.last_name,'')) AS name,
+         c.email, c.phone, c.created_at,
+         COUNT(o.id)::int                             AS total_orders,
+         COALESCE(SUM(o.total_amount), 0)::numeric    AS total_spent,
+         MAX(o.created_at)                            AS last_order_at
        FROM customers c
        LEFT JOIN orders o ON o.customer_id = c.id
        ${where}
@@ -50,10 +53,12 @@ router.get('/:id', async (req, res, next) => {
   try {
     const { rows } = await pool.query(
       `SELECT
-         c.id, c.name, c.email, c.phone, c.created_at,
-         COUNT(o.id)::int          AS total_orders,
-         COALESCE(SUM(o.total_amount), 0)::numeric AS total_spent,
-         MAX(o.created_at)         AS last_order_at
+         c.id,
+         TRIM(COALESCE(c.first_name,'') || ' ' || COALESCE(c.last_name,'')) AS name,
+         c.email, c.phone, c.created_at,
+         COUNT(o.id)::int                             AS total_orders,
+         COALESCE(SUM(o.total_amount), 0)::numeric    AS total_spent,
+         MAX(o.created_at)                            AS last_order_at
        FROM customers c
        LEFT JOIN orders o ON o.customer_id = c.id
        WHERE c.id = $1
@@ -63,7 +68,8 @@ router.get('/:id', async (req, res, next) => {
     if (!rows.length) return res.status(404).json({ error: 'Customer not found' });
 
     const { rows: orders } = await pool.query(
-      `SELECT id, order_number, status, total_amount, source, created_at
+      `SELECT id, UPPER(SUBSTRING(id::text, 1, 8)) AS order_number,
+              status, total_amount, source, created_at
        FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`,
       [req.params.id]
     );

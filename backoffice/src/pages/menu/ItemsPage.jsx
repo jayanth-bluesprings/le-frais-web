@@ -221,7 +221,7 @@ export default function ItemsPage() {
   const { data: itemsData, isLoading } = useQuery({
     queryKey: ['items', params],
     queryFn: () => itemsApi.list(params),
-    keepPreviousData: true,
+    placeholderData: (prev) => prev,
   });
 
   const { data: categories = [] } = useQuery({

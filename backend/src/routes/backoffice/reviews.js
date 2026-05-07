@@ -26,7 +26,7 @@ router.get('/', async (req, res, next) => {
     const { rows } = await pool.query(
       `SELECT
          r.id, r.rating, r.title, r.comment, r.created_at,
-         c.name  AS customer_name,
+         TRIM(COALESCE(c.first_name,'') || ' ' || COALESCE(c.last_name,'')) AS customer_name,
          c.email AS customer_email,
          o.order_number,
          mi.name AS item_name

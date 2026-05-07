@@ -29,7 +29,7 @@ export default function CustomersPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['customers', search, page],
     queryFn:  () => customersApi.list({ search: search || undefined, page, limit: 20 }),
-    keepPreviousData: true,
+    placeholderData: (prev) => prev,
   });
 
   const { data: detail, isLoading: detailLoading } = useQuery({

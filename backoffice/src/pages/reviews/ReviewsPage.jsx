@@ -19,7 +19,7 @@ export default function ReviewsPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['reviews', ratingFilter, page],
     queryFn:  () => reviewsApi.list({ rating: ratingFilter || undefined, page, limit: 20 }),
-    keepPreviousData: true,
+    placeholderData: (prev) => prev,
   });
 
   const deleteMut = useMutation({
