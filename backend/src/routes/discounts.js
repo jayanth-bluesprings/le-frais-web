@@ -9,7 +9,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT id, code, description,
-              discount_percentage AS "discountPercentage",
+              discount_type AS "discountType",
+              discount_value AS "discountValue",
+              COALESCE(discount_percentage, discount_value) AS "discountPercentage",
               max_discount AS "maxDiscount",
               min_order_value AS "minOrderValue",
               is_active AS "isActive",
@@ -67,12 +69,13 @@ async function applyDiscount(req, res, next) {
       });
     }
 
-    let discountAmount = Math.round((order.subtotal * discount.discount_percentage) / 100);
+    const pct = discount.discount_percentage ?? discount.discount_value ?? 0;
+    let discountAmount =
+      discount.discount_type === 'flat'
+        ? Math.round(+discount.discount_value)
+        : Math.round((order.subtotal * +pct) / 100);
     if (discount.max_discount && discountAmount > discount.max_discount) {
       discountAmount = discount.max_discount;
-    }
-    if (!discount.discount_percentage && discount.max_discount) {
-      discountAmount = Math.min(discount.max_discount, order.subtotal);
     }
 
     const newTotal = Math.max(0, order.total_amount - discountAmount);
