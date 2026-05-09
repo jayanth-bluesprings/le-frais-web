@@ -20,6 +20,10 @@ client.interceptors.response.use(
       localStorage.removeItem('bo_user');
       window.location.replace('/login');
     }
+    // Normalize: backend uses { message } but pages check .error — bridge both
+    if (err.response?.data && !err.response.data.error && err.response.data.message) {
+      err.response.data.error = err.response.data.message;
+    }
     return Promise.reject(err);
   }
 );
