@@ -71,7 +71,7 @@ POST   /api/auth/login           → Customer login (JWT token)
 POST   /api/auth/refresh         → Refresh JWT token
 GET    /api/auth/verify          → Verify token validity
 POST   /api/auth/logout          → Logout and invalidate token
-```
+``` 
 
 #### Database Tables Needed:
 ```sql

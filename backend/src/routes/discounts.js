@@ -64,7 +64,7 @@ async function applyDiscount(req, res, next) {
 
     if (order.subtotal < discount.min_order_value) {
       return res.status(400).json({
-        message: `Minimum order value of ₹${(discount.min_order_value / 100).toFixed(0)} required`,
+        message: `Minimum order value of ₹${Number(discount.min_order_value).toFixed(0)} required`,
         errorCode: 'MIN_ORDER_NOT_MET',
       });
     }
