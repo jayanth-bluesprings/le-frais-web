@@ -32,8 +32,10 @@ import EditRoundedIcon        from '@mui/icons-material/EditRounded'
 import SearchRoundedIcon      from '@mui/icons-material/SearchRounded'
 import FiberManualRecordIcon  from '@mui/icons-material/FiberManualRecord'
 import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment'
+import SyncRoundedIcon        from '@mui/icons-material/SyncRounded'
 import { useMemo, useState } from 'react'
 import { usePosStore } from '../state/posStore.js'
+import { fetchPosMenu } from '../data/api.js'
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -263,12 +265,30 @@ export function ItemsManagementPage() {
   const theme            = useTheme()
   const categories       = usePosStore((s) => s.categories)
   const items            = usePosStore((s) => s.items)
-  const toggleItemActive = usePosStore((s) => s.actions.toggleItemActive)
-  const upsertItem       = usePosStore((s) => s.actions.upsertItem)
+  const toggleItemActive   = usePosStore((s) => s.actions.toggleItemActive)
+  const upsertItem         = usePosStore((s) => s.actions.upsertItem)
+  const setMenuFromBackend = usePosStore((s) => s.actions.setMenuFromBackend)
 
-  const [filter, setFilter] = useState('all')
-  const [q,      setQ]      = useState('')
-  const [editor, setEditor] = useState({ open: false, item: null })
+  const [filter,   setFilter]   = useState('all')
+  const [q,        setQ]        = useState('')
+  const [editor,   setEditor]   = useState({ open: false, item: null })
+  const [syncing,  setSyncing]  = useState(false)
+  const [syncMsg,  setSyncMsg]  = useState(null) // { type: 'success'|'error', text }
+
+  async function handleSyncFromBackoffice() {
+    setSyncing(true)
+    setSyncMsg(null)
+    try {
+      const { categories: cats, items: itms } = await fetchPosMenu()
+      setMenuFromBackend(cats, itms)
+      setSyncMsg({ type: 'success', text: `Menu synced — ${itms.length} items loaded` })
+    } catch {
+      setSyncMsg({ type: 'error', text: 'Failed to sync menu. Please try again.' })
+    } finally {
+      setSyncing(false)
+      setTimeout(() => setSyncMsg(null), 4000)
+    }
+  }
 
   const sortedCategories = useMemo(
     () => [...categories].sort((a, b) => (a.sort || 0) - (b.sort || 0)),
@@ -303,15 +323,50 @@ export function ItemsManagementPage() {
             Manage your dishes, prices, and availability.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          size="large"
-          startIcon={<AddRoundedIcon />}
-          onClick={() => openEditor(null)}
-          sx={{ borderRadius: 3, fontWeight: 800, px: 3 }}
-        >
-          New Item
-        </Button>
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          {syncMsg && (
+            <Typography
+              variant="caption"
+              sx={{
+                color: syncMsg.type === 'success' ? '#16A34A' : '#DC2626',
+                fontWeight: 600,
+                fontSize: '0.78rem',
+              }}
+            >
+              {syncMsg.text}
+            </Typography>
+          )}
+          <Tooltip title="Pull latest menu from backoffice">
+            <span>
+              <Button
+                variant="outlined"
+                size="large"
+                startIcon={
+                  <SyncRoundedIcon
+                    sx={{
+                      animation: syncing ? 'spin 0.8s linear infinite' : 'none',
+                      '@keyframes spin': { '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } },
+                    }}
+                  />
+                }
+                disabled={syncing}
+                onClick={handleSyncFromBackoffice}
+                sx={{ borderRadius: 3, fontWeight: 700, px: 2.5 }}
+              >
+                {syncing ? 'Syncing…' : 'Load from Backoffice'}
+              </Button>
+            </span>
+          </Tooltip>
+          <Button
+            variant="contained"
+            size="large"
+            startIcon={<AddRoundedIcon />}
+            onClick={() => openEditor(null)}
+            sx={{ borderRadius: 3, fontWeight: 800, px: 3 }}
+          >
+            New Item
+          </Button>
+        </Stack>
       </Box>
 
       {/* Filter + Search bar */}
