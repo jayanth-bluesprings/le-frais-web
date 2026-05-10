@@ -98,8 +98,8 @@ function shortId(id = '') {
   return `#${id.slice(0, 6).toUpperCase()}`;
 }
 
-function rs(paise) {
-  return `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+function rs(amount) {
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
 // ── Order Card ───────────────────────────────────────────────────────────────

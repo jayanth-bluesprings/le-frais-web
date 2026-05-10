@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, Divider, IconButton, InputAdornment,
@@ -89,8 +89,8 @@ function ConfigureDialog({ open, onClose, integration, onSave }) {
   const [show, setShow] = useState({ api: false, secret: false });
   const [copied, setCopied] = useState(false);
 
-  // Sync form from integration when dialog opens
-  useState(() => {
+  // Sync form from integration whenever the selected integration changes.
+  useEffect(() => {
     if (integration) {
       setForm({
         is_enabled:     integration.is_enabled,
@@ -98,8 +98,9 @@ function ConfigureDialog({ open, onClose, integration, onSave }) {
         webhook_secret: '',
         restaurant_id:  integration.restaurant_id || '',
       });
+      setShow({ api: false, secret: false });
     }
-  });
+  }, [integration]);
 
   const handleOpen = () => {
     if (integration) {
