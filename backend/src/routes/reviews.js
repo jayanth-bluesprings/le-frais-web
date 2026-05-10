@@ -25,7 +25,7 @@ async function submitReview(req, res, next) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    if (!['COMPLETED', 'DELIVERED'].includes(orderResult.rows[0].status)) {
+    if (!['COMPLETED', 'DELIVERED', 'SERVED'].includes(orderResult.rows[0].status)) {
       return res.status(400).json({ message: 'Can only review completed orders' });
     }
 
