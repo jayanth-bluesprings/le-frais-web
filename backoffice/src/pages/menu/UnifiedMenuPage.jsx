@@ -15,7 +15,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { itemsApi } from '../../api/items.js';
 import { categoriesApi } from '../../api/categories.js';
 import PageHeader from '../../components/ui/PageHeader.jsx';
-import ItemsPage from './ItemsPage.jsx';
 
 const rs = (cents) =>
   `₹${(cents / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

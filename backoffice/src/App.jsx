@@ -6,6 +6,7 @@ import DashboardPage from './pages/dashboard/DashboardPage.jsx';
 import CategoriesPage from './pages/menu/CategoriesPage.jsx';
 import ItemsPage from './pages/menu/ItemsPage.jsx';
 import BulkUploadPage from './pages/menu/BulkUploadPage.jsx';
+import ModifierGroupsPage from './pages/menu/ModifierGroupsPage.jsx';
 import IntegrationsPage from './pages/integrations/IntegrationsPage.jsx';
 import UnifiedMenuPage from './pages/menu/UnifiedMenuPage.jsx';
 import LiveOrdersPage from './pages/orders/LiveOrdersPage.jsx';
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="menu/categories" element={<CategoriesPage />} />
         <Route path="menu/items" element={<ItemsPage />} />
         <Route path="menu/bulk-upload" element={<BulkUploadPage />} />
+        <Route path="menu/modifier-groups" element={<ModifierGroupsPage />} />
         <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="customers" element={<CustomersPage />} />
