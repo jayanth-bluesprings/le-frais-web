@@ -21,6 +21,7 @@ const { router: discountsRouter } = require('./routes/discounts');
 const { router: reviewsRouter } = require('./routes/reviews');
 const notificationsRouter = require('./routes/notifications');
 const supportRouter = require('./routes/support');
+const dineinRouter = require('./routes/dinein');
 
 const adminMenuRouter = require('./routes/admin/menu');
 const adminKdsRouter = require('./routes/admin/kds');
@@ -74,6 +75,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/menu', menuRouter);
 app.use('/api/pos', posRouter);
 app.use('/api/discounts', discountsRouter);
+app.use('/api/dinein', dineinRouter);
 
 // ── Customer routes ────────────────────────────────────────────────────────
 app.use('/api/customer', customersRouter);
@@ -91,6 +93,7 @@ app.use('/api/admin/delivery', adminDeliveryRouter);
 app.use('/api/admin/analytics', adminAnalyticsRouter);
 app.use('/api/admin/support', adminSupportRouter);
 app.use('/api/admin/users', adminUsersRouter);
+app.use('/api/admin/tables', dineinRouter);
 
 // Admin notification send (proxied through notifications router)
 app.use('/api/admin/notifications', notificationsRouter);
@@ -107,6 +110,7 @@ app.use('/api/backoffice/discounts',          backofficeDiscounts);
 app.use('/api/backoffice/reviews',            backofficeReviews);
 app.use('/api/backoffice/settings',           backofficeSettings);
 app.use('/api/backoffice/modifier-groups',    backofficeModifierGroups);
+app.use('/api/backoffice/tables',             dineinRouter);
 
 // ── Aggregator webhooks (public — no auth, verified by HMAC) ─────────────────
 app.use('/api/webhooks/swiggy',  webhookSwiggy);

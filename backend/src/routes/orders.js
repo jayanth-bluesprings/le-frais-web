@@ -22,7 +22,9 @@ const ORDER_SELECT = `
   o.id,
   o.customer_id AS "customerId",
   o.order_type AS "orderType",
+  o.table_id AS "tableId",
   o.table_number AS "tableNumber",
+  rt.table_name AS "tableName",
   o.customer_name AS "customerName",
   o.phone,
   o.delivery_address AS "deliveryAddress",
@@ -95,9 +97,10 @@ router.get('/', optionalAuth, async (req, res, next) => {
                 ) ORDER BY oi.id
               ) FILTER (WHERE oi.id IS NOT NULL), '[]') AS items
        FROM orders o
+       LEFT JOIN restaurant_tables rt ON rt.id = o.table_id
        LEFT JOIN order_items oi ON oi.order_id = o.id
        ${where}
-       GROUP BY o.id
+       GROUP BY o.id, rt.table_name
        ORDER BY o.created_at DESC
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
@@ -305,6 +308,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
   // Normalize order type from mobile format to DB format
   const orderTypeMap = {
     dinein: 'Dine In',
+    dine_in: 'Dine In',
     'dine in': 'Dine In',
     dineIn: 'Dine In',
     delivery: 'Delivery',
@@ -321,6 +325,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
   const payload = {
     orderId,
     orderType,
+    tableId: req.body.tableId || req.body.table_id || null,
     tableNumber: req.body.tableNumber || null,
     customerName: req.body.customerName || null,
     phone: req.body.phone || null,
@@ -373,7 +378,10 @@ router.post('/', optionalAuth, async (req, res, next) => {
 router.get('/:id', optionalAuth, async (req, res, next) => {
   try {
     const orderResult = await pool.query(
-      `SELECT ${ORDER_SELECT} FROM orders o WHERE o.id = $1`,
+      `SELECT ${ORDER_SELECT}
+       FROM orders o
+       LEFT JOIN restaurant_tables rt ON rt.id = o.table_id
+       WHERE o.id = $1`,
       [req.params.id]
     );
 

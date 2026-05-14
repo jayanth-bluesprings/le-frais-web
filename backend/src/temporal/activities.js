@@ -1,5 +1,6 @@
 const { randomUUID } = require('crypto');
 const { pool } = require('../db');
+const { broadcastKds } = require('../websockets/orderBroadcaster');
 
 // ── Order Activities ───────────────────────────────────────────────────────
 
@@ -7,6 +8,7 @@ async function createOrder(payload) {
   const {
     orderId,
     orderType,
+    tableId,
     tableNumber,
     customerName,
     phone,
@@ -32,18 +34,38 @@ async function createOrder(payload) {
   try {
     await client.query('BEGIN');
 
+    let resolvedTableNumber = tableNumber;
+    let resolvedTableName = null;
+
+    if (tableId) {
+      const tableResult = await client.query(
+        `SELECT id, table_name, is_active
+         FROM restaurant_tables
+         WHERE id = $1`,
+        [tableId]
+      );
+      const table = tableResult.rows[0];
+
+      if (!table || !table.is_active) {
+        throw new Error('Invalid or inactive dine-in table');
+      }
+
+      resolvedTableNumber = Number(table.id);
+      resolvedTableName = table.table_name;
+    }
+
     await client.query(
       `INSERT INTO orders
-         (id, customer_id, order_type, table_number, customer_name, phone,
+         (id, customer_id, order_type, table_id, table_number, customer_name, phone,
           delivery_address, status, payment_status, payment_method,
           subtotal, gst, service_charge, delivery_charge, discount,
           total_amount, special_instructions, estimated_time, source)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
        ON CONFLICT (id) DO UPDATE SET
          total_amount = EXCLUDED.total_amount,
          updated_at   = NOW()`,
       [
-        orderId, customerId, orderType, tableNumber, customerName, phone,
+        orderId, customerId, orderType, tableId || null, resolvedTableNumber, customerName, phone,
         deliveryAddress, 'PLACED', 'PENDING', paymentMethod,
         subtotal, gst, serviceCharge, deliveryCharge, discount,
         totalAmount, specialInstructions, estimatedTime, source,
@@ -72,6 +94,24 @@ async function createOrder(payload) {
     }
 
     await client.query('COMMIT');
+
+    broadcastKds({
+      type: 'ORDER_PLACED',
+      orderId,
+      orderType,
+      tableId: tableId || null,
+      tableNumber: resolvedTableNumber,
+      tableName: resolvedTableName,
+      status: 'PLACED',
+      total: totalAmount,
+      items: items.map((item) => ({
+        itemId: item.itemId,
+        name: item.name,
+        quantity: item.quantity,
+        isVeg: item.isVeg ?? null,
+      })),
+      createdAt: new Date().toISOString(),
+    });
 
     // ── Auto-update daily sold counts and hide items that hit their limit ──
     // Matches menu_items by name (case-insensitive) since the POS uses local IDs.

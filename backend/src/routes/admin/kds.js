@@ -15,7 +15,8 @@ const KDS_STATUSES = ['ACCEPTED', 'CONFIRMED', 'PREPARING', 'READY'];
 router.get('/orders', async (req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT o.id, o.order_type AS "orderType", o.table_number AS "tableNumber",
+      `SELECT o.id, o.order_type AS "orderType", o.table_id AS "tableId",
+              o.table_number AS "tableNumber", rt.table_name AS "tableName",
               o.customer_name AS "customerName", o.status,
               o.special_instructions AS "specialInstructions",
               o.created_at AS "createdAt", o.updated_at AS "updatedAt",
@@ -27,9 +28,10 @@ router.get('/orders', async (req, res, next) => {
                 ) ORDER BY oi.id
               ) FILTER (WHERE oi.id IS NOT NULL), '[]') AS items
        FROM orders o
+       LEFT JOIN restaurant_tables rt ON rt.id = o.table_id
        LEFT JOIN order_items oi ON oi.order_id = o.id
        WHERE o.status = ANY($1::text[])
-       GROUP BY o.id
+       GROUP BY o.id, rt.table_name
        ORDER BY o.created_at ASC`,
       [KDS_STATUSES]
     );
