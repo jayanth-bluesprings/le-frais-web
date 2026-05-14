@@ -62,6 +62,12 @@ const theme = createTheme({
           '&::-webkit-scrollbar-track': { background: 'transparent' },
           '&::-webkit-scrollbar-thumb': { background: '#CBD5E1', borderRadius: 3 },
         },
+        html: {
+          WebkitTextSizeAdjust: '100%',
+        },
+        '#root': {
+          minWidth: 0,
+        },
       },
     },
     MuiButton: {
@@ -94,6 +100,13 @@ const theme = createTheme({
     },
     MuiTableCell: {
       styleOverrides: {
+        root: {
+          whiteSpace: 'nowrap',
+          '@media (max-width:600px)': {
+            padding: '9px 12px',
+            fontSize: '0.8rem',
+          },
+        },
         head: {
           fontWeight: 600,
           color: '#64748B',
@@ -119,6 +132,42 @@ const theme = createTheme({
         },
       },
     },
+    MuiTable: {
+      styleOverrides: {
+        root: {
+          minWidth: 680,
+        },
+      },
+    },
+    MuiTableContainer: {
+      styleOverrides: {
+        root: {
+          width: '100%',
+          maxWidth: '100%',
+          overflowX: 'auto',
+          WebkitOverflowScrolling: 'touch',
+        },
+      },
+    },
+    MuiDialog: {
+      defaultProps: {
+        fullScreen: false,
+      },
+      styleOverrides: {
+        paper: {
+          borderRadius: 16,
+          boxShadow: '0 25px 50px -12px rgba(0,0,0,0.2)',
+          margin: 16,
+          maxWidth: 'calc(100% - 32px)',
+          '@media (max-width:600px)': {
+            margin: 8,
+            maxWidth: 'calc(100% - 16px)',
+            width: 'calc(100% - 16px)',
+            maxHeight: 'calc(100% - 16px)',
+          },
+        },
+      },
+    },
     MuiChip: {
       styleOverrides: {
         root: { fontWeight: 600, fontSize: '0.72rem', borderRadius: 6 },
@@ -141,11 +190,6 @@ const theme = createTheme({
       defaultProps: { size: 'small' },
       styleOverrides: {
         root: { borderRadius: 8 },
-      },
-    },
-    MuiDialog: {
-      styleOverrides: {
-        paper: { borderRadius: 16, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.2)' },
       },
     },
     MuiTooltip: {

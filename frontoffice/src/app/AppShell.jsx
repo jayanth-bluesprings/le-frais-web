@@ -427,7 +427,8 @@ function MobileBottomNav() {
           if (item) navigate(item.to)
         }}
         sx={{
-          height: 64,
+          height: 'calc(64px + env(safe-area-inset-bottom))',
+          pb: 'env(safe-area-inset-bottom)',
           '& .MuiBottomNavigationAction-root.Mui-selected': { color: '#6366f1' },
           '& .MuiBottomNavigationAction-label.Mui-selected': { fontWeight: 700 },
         }}
@@ -444,11 +445,12 @@ function MobileBottomNav() {
             }
             sx={{
               minWidth: 0,
-              px: 0.5,
+              px: 0.25,
               '& .MuiBottomNavigationAction-label': {
-                fontSize: 10,
+                fontSize: 9,
                 fontWeight: 600,
                 mt: 0.25,
+                whiteSpace: 'nowrap',
               },
             }}
           />
@@ -485,7 +487,7 @@ export function AppShell() {
             overflow: 'auto',
             bgcolor: 'background.default',
             p: { xs: 2, md: 3 },
-            pb: { xs: 10, md: 3 },
+            pb: { xs: 'calc(96px + env(safe-area-inset-bottom))', md: 3 },
           }}
         >
           <ErrorBoundary>

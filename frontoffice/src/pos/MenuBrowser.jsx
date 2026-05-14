@@ -382,12 +382,41 @@ export function MenuBrowser() {
           />
         </Box>
 
+        <Box
+          sx={{
+            display: { xs: 'flex', md: 'none' },
+            gap: 1,
+            overflowX: 'auto',
+            pb: 0.5,
+            flexShrink: 0,
+            WebkitOverflowScrolling: 'touch',
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
+          }}
+        >
+          {sortedCategories.map((c) => {
+            const count = itemCountByCategory[c.id] ?? 0
+            const isSelected = c.id === activeCategoryId
+            return (
+              <Chip
+                key={c.id}
+                clickable
+                color={isSelected ? 'primary' : 'default'}
+                variant={isSelected ? 'filled' : 'outlined'}
+                label={`${c.name} (${count})`}
+                onClick={() => setActiveCategory(c.id)}
+                sx={{ flexShrink: 0, fontWeight: 800 }}
+              />
+            )
+          })}
+        </Box>
+
         {/* Scrollable grid — ONLY this element scrolls */}
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5 }}>
           {/* MUI v9 Grid: use `size` prop, NOT xs/md/lg/xl item props */}
           <Grid container spacing={2}>
             {visibleItems.map((item) => (
-              <Grid key={item.id} size={{ xs: 6, md: 4 }}>
+              <Grid key={item.id} size={{ xs: 6, sm: 4, md: 4 }}>
                 <ItemCard
                   item={item}
                   activeOrder={activeOrder}

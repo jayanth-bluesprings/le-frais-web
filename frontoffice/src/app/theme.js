@@ -110,6 +110,12 @@ export const appTheme = createTheme({
             '&:hover': { backgroundColor: '#94A3B8' },
           },
         },
+        html: {
+          WebkitTextSizeAdjust: '100%',
+        },
+        '#root': {
+          minWidth: 0,
+        },
       },
     },
     MuiAppBar: {
@@ -193,6 +199,11 @@ export const appTheme = createTheme({
           fontSize: 13,
           borderColor: 'rgba(0,0,0,0.05)',
           padding: '10px 16px',
+          whiteSpace: 'nowrap',
+          '@media (max-width:600px)': {
+            padding: '9px 12px',
+            fontSize: 12,
+          },
         },
         head: {
           fontWeight: 600,
@@ -201,6 +212,37 @@ export const appTheme = createTheme({
           backgroundColor: '#F8FAFC',
           textTransform: 'uppercase',
           letterSpacing: '0.04em',
+        },
+      },
+    },
+    MuiTable: {
+      styleOverrides: {
+        root: {
+          minWidth: 680,
+        },
+      },
+    },
+    MuiTableContainer: {
+      styleOverrides: {
+        root: {
+          width: '100%',
+          maxWidth: '100%',
+          overflowX: 'auto',
+          WebkitOverflowScrolling: 'touch',
+        },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          margin: 16,
+          maxWidth: 'calc(100% - 32px)',
+          '@media (max-width:600px)': {
+            margin: 8,
+            maxWidth: 'calc(100% - 16px)',
+            width: 'calc(100% - 16px)',
+            maxHeight: 'calc(100% - 16px)',
+          },
         },
       },
     },

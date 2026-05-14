@@ -54,16 +54,17 @@ export function PosPage() {
       sx={{
         height: '100%',
         display: 'flex',
-        gap: 3,
-        flexDirection: { xs: 'column', sm: 'row' },
+        gap: { xs: 2, md: 3 },
+        flexDirection: { xs: 'column', lg: 'row' },
+        minHeight: 0,
       }}
     >
       {/* ── Left panel ── */}
-      <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+      <Card sx={{ height: { xs: 'auto', lg: '100%' }, minHeight: { xs: 520, lg: 0 }, display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
         <Box
           sx={{
-            px: 3,
-            py: 2,
+            px: { xs: 2, sm: 3 },
+            py: { xs: 1.5, sm: 2 },
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -74,10 +75,10 @@ export function PosPage() {
           }}
         >
           {/* Title + mode badge */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
             <Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.25 }}>
-                <Typography variant="h6" sx={{ fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.25, flexWrap: 'wrap' }}>
+                <Typography variant="h6" sx={{ fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1, fontSize: { xs: '1rem', sm: '1.25rem' } }}>
                   {title}
                 </Typography>
                 {/* Gradient mode badge */}
@@ -102,7 +103,7 @@ export function PosPage() {
                   {modeConf.label}
                 </Box>
               </Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
                 {orderMode === 'Dine-In' && posView === 'tables'
                   ? 'Overview of all dining tables and their current status'
                   : 'Browse and add items to the current active order'}
@@ -137,7 +138,7 @@ export function PosPage() {
           )}
         </Box>
 
-        <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', p: 3, display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', p: { xs: 1.5, sm: 2, md: 3 }, display: 'flex', flexDirection: 'column' }}>
           {posView === 'tables' ? <TablesBoard /> : <MenuBrowser />}
         </Box>
       </Card>
@@ -145,11 +146,12 @@ export function PosPage() {
       {/* ── Right panel ── */}
       <Card
         sx={{
-          height: '100%',
+          height: { xs: 'auto', lg: '100%' },
+          minHeight: { xs: 520, lg: 0 },
           display: 'flex',
           flexDirection: 'column',
-          width: { xs: '100%', sm: 360, md: 370 },
-          minWidth: { sm: 340 },
+          width: { xs: '100%', lg: 370 },
+          minWidth: 0,
           flexShrink: 0,
         }}
       >
@@ -170,11 +172,12 @@ export function PosPage() {
               minHeight: 52,
               fontWeight: 800,
               textTransform: 'none',
-              fontSize: 13,
+              fontSize: { xs: 11, sm: 13 },
               transition: 'all 0.2s',
-              gap: 0.5,
+              gap: { xs: 0.25, sm: 0.5 },
               // tighten padding so icons + text fit at 4 tabs
-              px: 0.5,
+              px: { xs: 0.25, sm: 0.5 },
+              minWidth: 0,
             },
           }}
         >

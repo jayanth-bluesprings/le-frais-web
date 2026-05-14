@@ -159,7 +159,7 @@ function NewBadge() {
   );
 }
 
-function NavItem({ item, depth = 0 }) {
+function NavItem({ item, depth = 0, onNavigate }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -176,6 +176,7 @@ function NavItem({ item, depth = 0 }) {
     if (showArrow) { setOpen((o) => !o); return; }
     if (!item.path || item.path === '#') return;
     navigate(item.path);
+    onNavigate?.();
   };
 
   return (
@@ -220,7 +221,7 @@ function NavItem({ item, depth = 0 }) {
         <Collapse in={open} timeout="auto" unmountOnExit>
           <List disablePadding>
             {item.children.map((child) => (
-              <NavItem key={child.label} item={child} depth={depth + 1} />
+              <NavItem key={child.label} item={child} depth={depth + 1} onNavigate={onNavigate} />
             ))}
           </List>
         </Collapse>
@@ -229,7 +230,7 @@ function NavItem({ item, depth = 0 }) {
   );
 }
 
-export default function Sidebar({ width }) {
+export default function Sidebar({ width, onNavigate, variant = 'permanent' }) {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
 
@@ -244,6 +245,7 @@ export default function Sidebar({ width }) {
         height: '100vh',
         borderRight: `1px solid ${SB_LIGHT}`,
         userSelect: 'none',
+        ...(variant === 'permanent' && { display: { xs: 'none', md: 'flex' } }),
       }}
     >
       {/* Logo */}
@@ -278,7 +280,7 @@ export default function Sidebar({ width }) {
       }}>
         <List disablePadding>
           {NAV.map((item) => (
-            <NavItem key={item.label} item={item} />
+            <NavItem key={item.label} item={item} onNavigate={onNavigate} />
           ))}
         </List>
       </Box>
