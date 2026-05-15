@@ -1,23 +1,23 @@
--- Fix image URLs for menu items whose earlier Unsplash links can fail to render.
+-- Fix image URLs for menu items with placeholder images.
 -- Safe to re-run.
 
 UPDATE menu_items
 SET image_url = CASE name
-  WHEN 'Aloo Ticky' THEN 'https://placehold.co/800x520/f0fdf4/166534.png?text=Aloo+Ticky'
-  WHEN 'Baby Corn Manchurian' THEN 'https://placehold.co/800x520/f0fdf4/166534.png?text=Baby+Corn+Manchurian'
-  WHEN 'Butter Garlic Chicken' THEN 'https://placehold.co/800x520/fff7ed/9a3412.png?text=Butter+Garlic+Chicken'
-  WHEN 'Chicken Chilli Garlic Noodles' THEN 'https://placehold.co/800x520/fff7ed/9a3412.png?text=Chicken+Chilli+Garlic+Noodles'
-  WHEN 'Chilli Baby Corn' THEN 'https://placehold.co/800x520/f0fdf4/166534.png?text=Chilli+Baby+Corn'
-  WHEN 'Chilli Egg' THEN 'https://placehold.co/800x520/fff7ed/c2410c.png?text=Chilli+Egg'
-  WHEN 'Crispy Corn' THEN 'https://placehold.co/800x520/fefce8/854d0e.png?text=Crispy+Corn'
-  WHEN 'Golden Prawns' THEN 'https://placehold.co/800x520/ecfeff/155e75.png?text=Golden+Prawns'
-  WHEN 'CHICKEN FRIED MOMOS' THEN 'https://placehold.co/800x520/fff7ed/9a3412.png?text=Chicken+Fried+Momos'
-  WHEN 'CHICKEN KUKURE MOMOS' THEN 'https://placehold.co/800x520/fff7ed/9a3412.png?text=Chicken+Kukure+Momos'
-  WHEN 'CHICKEN CHILLI MOMOS' THEN 'https://placehold.co/800x520/fef2f2/b91c1c.png?text=Chicken+Chilli+Momos'
-  WHEN 'FRIED MOMOS' THEN 'https://placehold.co/800x520/f0fdf4/166534.png?text=Fried+Momos'
-  WHEN 'GRAVY MOMOS' THEN 'https://placehold.co/800x520/f0fdf4/166534.png?text=Gravy+Momos'
-  WHEN 'CHILLI MOMOS' THEN 'https://placehold.co/800x520/f0fdf4/166534.png?text=Chilli+Momos'
-  WHEN 'KURKURE MOMOS' THEN 'https://placehold.co/800x520/f0fdf4/166534.png?text=Kurkure+Momos'
+  WHEN 'Aloo Ticky'                   THEN 'https://images.unsplash.com/photo-1660715683691-d1614d1dd361?q=80&w=800'
+  WHEN 'Baby Corn Manchurian'         THEN 'https://images.unsplash.com/photo-1702705487239-10a1ca715454?q=80&w=800'
+  WHEN 'Butter Garlic Chicken'        THEN 'https://images.unsplash.com/photo-1707056503922-91c9ebaf0774?q=80&w=800'
+  WHEN 'Chicken Chilli Garlic Noodles' THEN 'https://images.unsplash.com/photo-1661537276190-b27bf63fd940?q=80&w=800'
+  WHEN 'Chilli Baby Corn'             THEN 'https://images.unsplash.com/photo-1756821753481-31183e985c76?q=80&w=800'
+  WHEN 'Chilli Egg'                   THEN 'https://images.unsplash.com/photo-1764315197254-94385571df22?q=80&w=800'
+  WHEN 'Crispy Corn'                  THEN 'https://images.unsplash.com/photo-1575919094625-6c0fcda78000?q=80&w=800'
+  WHEN 'Golden Prawns'                THEN 'https://images.unsplash.com/photo-1750680229991-726754d4d58b?q=80&w=800'
+  WHEN 'CHICKEN FRIED MOMOS'          THEN 'https://images.unsplash.com/photo-1768046308289-469b32eeec5c?q=80&w=800'
+  WHEN 'CHICKEN KUKURE MOMOS'         THEN 'https://images.unsplash.com/photo-1708782341487-6544f0d9efe8?q=80&w=800'
+  WHEN 'CHICKEN CHILLI MOMOS'         THEN 'https://images.unsplash.com/photo-1757445060057-f86bbb3de1e2?q=80&w=800'
+  WHEN 'FRIED MOMOS'                  THEN 'https://images.unsplash.com/photo-1768046308289-469b32eeec5c?q=80&w=800'
+  WHEN 'GRAVY MOMOS'                  THEN 'https://images.unsplash.com/photo-1707528904025-5315e787958a?q=80&w=800'
+  WHEN 'CHILLI MOMOS'                 THEN 'https://images.unsplash.com/photo-1647999019630-dabe1a837693?q=80&w=800'
+  WHEN 'KURKURE MOMOS'                THEN 'https://images.unsplash.com/photo-1708782341487-6544f0d9efe8?q=80&w=800'
   ELSE image_url
 END
 WHERE name IN (
