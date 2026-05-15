@@ -18,13 +18,45 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded'
 import LocalDiningRoundedIcon from '@mui/icons-material/LocalDiningRounded'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { usePosStore } from '../state/posStore.js'
+
+function itemImageFallback(item) {
+  const bg = item.isVeg ? '#f0fdf4' : '#fff7ed'
+  const accent = item.isVeg ? '#16a34a' : '#ea580c'
+  const text = String(item.name || 'Menu Item')
+  const safeText = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .slice(0, 36)
+
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="${bg}"/>
+          <stop offset="1" stop-color="#ffffff"/>
+        </linearGradient>
+      </defs>
+      <rect width="800" height="520" fill="url(#bg)"/>
+      <circle cx="400" cy="210" r="128" fill="#ffffff" stroke="${accent}" stroke-width="18"/>
+      <circle cx="400" cy="210" r="76" fill="${accent}" opacity="0.14"/>
+      <path d="M304 210c40 46 152 46 192 0" fill="none" stroke="${accent}" stroke-width="18" stroke-linecap="round"/>
+      <path d="M336 164h128" fill="none" stroke="${accent}" stroke-width="18" stroke-linecap="round"/>
+      <text x="400" y="410" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="800" fill="#111827">${safeText}</text>
+    </svg>
+  `
+
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
+}
 
 function ItemCard({ item, activeOrder, setLineQty, onAdd }) {
   const theme = useTheme()
   const line = activeOrder?.lines?.find((l) => l.itemId === item.id)
   const qty = line ? line.qty : 0
+  const [imageFailed, setImageFailed] = useState(false)
+  const imageSrc = !imageFailed && item.imageUrl ? item.imageUrl : itemImageFallback(item)
 
   const handleDecrement = (e) => {
     e.stopPropagation()
@@ -61,14 +93,19 @@ function ItemCard({ item, activeOrder, setLineQty, onAdd }) {
       {/* Image area — 58% aspect ratio via padding trick, always same height */}
       <Box sx={{ position: 'relative', paddingTop: '58%', flexShrink: 0, overflow: 'hidden' }}>
         <Box
+          component="img"
           className="card-img"
+          src={imageSrc}
+          alt={item.name}
+          onError={() => setImageFailed(true)}
           sx={{
             position: 'absolute',
             inset: 0,
-            backgroundImage: item.imageUrl ? `url(${item.imageUrl})` : 'none',
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: 'center',
             backgroundColor: alpha(theme.palette.primary.main, 0.07),
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
             transition: 'transform 0.35s ease',
           }}
         />
