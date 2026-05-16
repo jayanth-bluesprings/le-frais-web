@@ -4,7 +4,7 @@ const { verifyToken, optionalAuth } = require('../middleware/auth');
 
 const router = Router();
 
-// GET /api/discounts — list active discounts
+// GET /api/discounts — list active, valid, not-exhausted discounts (public)
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
@@ -15,13 +15,81 @@ router.get('/', optionalAuth, async (req, res, next) => {
               max_discount AS "maxDiscount",
               min_order_value AS "minOrderValue",
               is_active AS "isActive",
-              valid_till AS "validTill"
+              valid_from AS "validFrom",
+              valid_till AS "validTill",
+              max_usage AS "maxUsage",
+              usage_count AS "usageCount"
        FROM discounts
        WHERE is_active = true
+         AND (valid_from IS NULL OR valid_from <= NOW())
          AND (valid_till IS NULL OR valid_till > NOW())
+         AND (max_usage = 0 OR usage_count < max_usage)
        ORDER BY created_at DESC`
     );
     res.json({ data: result.rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/discounts/validate — validate a code + compute discount for a given subtotal (public)
+router.post('/validate', optionalAuth, async (req, res, next) => {
+  try {
+    const { code, subtotal = 0 } = req.body;
+    if (!code) return res.status(400).json({ message: 'code is required' });
+
+    const result = await pool.query(
+      `SELECT * FROM discounts
+       WHERE UPPER(code) = $1 AND is_active = true
+         AND (valid_from IS NULL OR valid_from <= NOW())
+         AND (valid_till IS NULL OR valid_till > NOW())`,
+      [code.toString().toUpperCase()]
+    );
+
+    if (result.rows.length === 0) {
+      return res.json({ valid: false, message: 'Invalid or expired discount code' });
+    }
+
+    const d = result.rows[0];
+
+    // Check usage limit
+    if (d.max_usage > 0 && d.usage_count >= d.max_usage) {
+      return res.json({ valid: false, message: 'Discount code usage limit reached' });
+    }
+
+    const minOrderValue = parseFloat(d.min_order_value) || 0;
+    const cartSubtotal = parseFloat(subtotal) || 0;
+    const canApply = cartSubtotal >= minOrderValue;
+    const amountNeeded = canApply ? 0 : Math.ceil(minOrderValue - cartSubtotal);
+
+    const pct = parseFloat(d.discount_percentage ?? d.discount_value ?? 0);
+    let discountAmount = d.discount_type === 'flat'
+      ? Math.round(parseFloat(d.discount_value))
+      : Math.round((cartSubtotal * pct) / 100);
+    if (d.max_discount && discountAmount > parseFloat(d.max_discount)) {
+      discountAmount = Math.round(parseFloat(d.max_discount));
+    }
+
+    res.json({
+      valid: true,
+      canApply,
+      discountAmount: canApply ? discountAmount : 0,
+      amountNeeded,
+      discount: {
+        id: d.id,
+        code: d.code,
+        description: d.description,
+        discountType: d.discount_type,
+        discountValue: parseFloat(d.discount_value),
+        discountPercentage: parseFloat(d.discount_percentage ?? d.discount_value ?? 0),
+        maxDiscount: parseFloat(d.max_discount || 0),
+        minOrderValue,
+        validTill: d.valid_till,
+        validFrom: d.valid_from,
+        maxUsage: d.max_usage,
+        usageCount: d.usage_count,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -40,9 +108,10 @@ async function applyDiscount(req, res, next) {
 
     const discountResult = await pool.query(
       `SELECT * FROM discounts
-       WHERE code = $1 AND is_active = true
+       WHERE UPPER(code) = $1 AND is_active = true
+         AND (valid_from IS NULL OR valid_from <= NOW())
          AND (valid_till IS NULL OR valid_till > NOW())`,
-      [discountCode.toUpperCase()]
+      [discountCode.toString().toUpperCase()]
     );
 
     if (discountResult.rows.length === 0) {
@@ -50,6 +119,11 @@ async function applyDiscount(req, res, next) {
     }
 
     const discount = discountResult.rows[0];
+
+    // Check usage limit
+    if (discount.max_usage > 0 && discount.usage_count >= discount.max_usage) {
+      return res.status(400).json({ message: 'Discount code usage limit reached', errorCode: 'USAGE_LIMIT_REACHED' });
+    }
 
     const orderResult = await pool.query(
       'SELECT id, total_amount, subtotal FROM orders WHERE id = $1',
@@ -61,28 +135,35 @@ async function applyDiscount(req, res, next) {
     }
 
     const order = orderResult.rows[0];
+    const minOrderValue = parseFloat(discount.min_order_value) || 0;
 
-    if (order.subtotal < discount.min_order_value) {
+    if (parseFloat(order.subtotal) < minOrderValue) {
       return res.status(400).json({
-        message: `Minimum order value of ₹${Number(discount.min_order_value).toFixed(0)} required`,
+        message: `Minimum order value of ₹${minOrderValue.toFixed(0)} required`,
         errorCode: 'MIN_ORDER_NOT_MET',
       });
     }
 
-    const pct = discount.discount_percentage ?? discount.discount_value ?? 0;
+    const pct = parseFloat(discount.discount_percentage ?? discount.discount_value ?? 0);
     let discountAmount =
       discount.discount_type === 'flat'
-        ? Math.round(+discount.discount_value)
-        : Math.round((order.subtotal * +pct) / 100);
-    if (discount.max_discount && discountAmount > discount.max_discount) {
-      discountAmount = discount.max_discount;
+        ? Math.round(parseFloat(discount.discount_value))
+        : Math.round((parseFloat(order.subtotal) * pct) / 100);
+    if (discount.max_discount && discountAmount > parseFloat(discount.max_discount)) {
+      discountAmount = Math.round(parseFloat(discount.max_discount));
     }
 
-    const newTotal = Math.max(0, order.total_amount - discountAmount);
+    const newTotal = Math.max(0, parseFloat(order.total_amount) - discountAmount);
 
     await pool.query(
       `UPDATE orders SET discount = $1, total_amount = $2, updated_at = NOW() WHERE id = $3`,
       [discountAmount, newTotal, orderId]
+    );
+
+    // Increment usage count
+    await pool.query(
+      `UPDATE discounts SET usage_count = usage_count + 1, updated_at = NOW() WHERE id = $1`,
+      [discount.id]
     );
 
     res.json({
