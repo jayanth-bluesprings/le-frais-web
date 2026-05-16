@@ -38,6 +38,10 @@ const config = {
     baseDeliveryChargePaise: parseInt(process.env.BASE_DELIVERY_CHARGE || '4900', 10),
     perKmChargePaise: parseInt(process.env.PER_KM_CHARGE || '500', 10),
   },
+  delivery: {
+    porterApiKey: process.env.PORTER_API_KEY || '',
+    porterBaseUrl: process.env.PORTER_BASE_URL || 'https://papi.porter.in/v1',
+  },
 };
 
 module.exports = { config };

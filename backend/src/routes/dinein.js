@@ -257,4 +257,28 @@ router.get('/tables/:id/qr/download', verifyAdmin, async (req, res, next) => {
   }
 });
 
+// GET /api/dinein/cafe-qr — returns a QR for the café entrance (no table required)
+// The QR URL is: {PUBLIC_APP_URL}/order?mode=select
+// This is a public endpoint
+router.get('/cafe-qr', async (req, res, next) => {
+  try {
+    const url = `${getPublicBaseUrl(req)}/order?mode=select`;
+    const qrSvg = await QRCode.toString(url, { type: 'svg', width: 512, margin: 2 });
+    // Also return as base64 PNG for display
+    const qrPng = await QRCode.toDataURL(url, { width: 300, margin: 2 });
+    res.json({ data: { url, qrSvg, qrPng } });
+  } catch (err) { next(err); }
+});
+
+// GET /api/dinein/cafe-qr/download — download as SVG
+router.get('/cafe-qr/download', async (req, res, next) => {
+  try {
+    const url = `${getPublicBaseUrl(req)}/order?mode=select`;
+    const qrSvg = await QRCode.toString(url, { type: 'svg', width: 768, margin: 3, errorCorrectionLevel: 'M' });
+    res.set('Content-Type', 'image/svg+xml');
+    res.set('Content-Disposition', 'attachment; filename="le-frais-order-qr.svg"');
+    res.send(qrSvg);
+  } catch (err) { next(err); }
+});
+
 module.exports = router;

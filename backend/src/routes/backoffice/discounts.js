@@ -28,7 +28,7 @@ router.post('/', async (req, res, next) => {
     const {
       code, description, discount_type = 'percentage', discount_value,
       max_discount, min_order_value = 0, valid_from, valid_till,
-      max_usage, is_active = true,
+      max_usage, is_active = true, customer_ids, target_label,
     } = req.body;
 
     if (!code || discount_value == null)
@@ -41,13 +41,16 @@ router.post('/', async (req, res, next) => {
     const { rows } = await pool.query(
       `INSERT INTO discounts
          (code, description, discount_type, discount_value, max_discount,
-          min_order_value, valid_from, valid_till, max_usage, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+          min_order_value, valid_from, valid_till, max_usage, is_active,
+          customer_ids, target_label)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        RETURNING *`,
       [
         code.toUpperCase(), description || null, discount_type, discount_value,
         max_discount || null, min_order_value,
         valid_from || null, valid_till || null, max_usage || null, is_active,
+        (Array.isArray(customer_ids) && customer_ids.length > 0) ? customer_ids : null,
+        target_label || null,
       ]
     );
     res.status(201).json({ data: rows[0] });
@@ -63,10 +66,16 @@ router.put('/:id', async (req, res, next) => {
     const {
       description, discount_type, discount_value, max_discount,
       min_order_value, valid_from, valid_till, max_usage, is_active,
+      customer_ids, target_label,
     } = req.body;
 
     if (discount_type && !['percentage', 'flat'].includes(discount_type))
       return res.status(400).json({ error: 'discount_type must be percentage or flat' });
+
+    // customer_ids: if explicitly passed as empty array, clear it (set to NULL); if not in body, keep existing
+    const customerIdsValue = Object.prototype.hasOwnProperty.call(req.body, 'customer_ids')
+      ? ((Array.isArray(customer_ids) && customer_ids.length > 0) ? customer_ids : null)
+      : undefined;
 
     const { rows } = await pool.query(
       `UPDATE discounts SET
@@ -79,14 +88,20 @@ router.put('/:id', async (req, res, next) => {
          valid_till      = COALESCE($7, valid_till),
          max_usage       = COALESCE($8, max_usage),
          is_active       = COALESCE($9, is_active),
+         customer_ids    = CASE WHEN $11 THEN $10::UUID[] ELSE customer_ids END,
+         target_label    = COALESCE($12, target_label),
          updated_at      = NOW()
-       WHERE id = $10
+       WHERE id = $13
        RETURNING *`,
       [
         description ?? null, discount_type ?? null, discount_value ?? null,
         max_discount ?? null, min_order_value ?? null,
         valid_from ?? null, valid_till ?? null, max_usage ?? null,
-        is_active ?? null, req.params.id,
+        is_active ?? null,
+        customerIdsValue ?? null,
+        Object.prototype.hasOwnProperty.call(req.body, 'customer_ids'), // $11 boolean flag
+        target_label ?? null,
+        req.params.id,
       ]
     );
     if (!rows.length) return res.status(404).json({ error: 'Discount not found' });

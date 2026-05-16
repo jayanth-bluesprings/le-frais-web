@@ -15,6 +15,8 @@ import CustomersPage from './pages/customers/CustomersPage.jsx';
 import DiscountsPage from './pages/discounts/DiscountsPage.jsx';
 import ReviewsPage from './pages/reviews/ReviewsPage.jsx';
 import SettingsPage from './pages/settings/SettingsPage.jsx';
+import CafeQrPage from './pages/dinein/CafeQrPage.jsx';
+import OrderModeSelectionPage from './pages/dinein/OrderModeSelectionPage.jsx';
 
 function RequireAuth({ children }) {
   const token = useAuthStore((s) => s.token);
@@ -26,6 +28,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      {/* Public customer-facing page — no auth required */}
+      <Route path="/order" element={<OrderModeSelectionPage />} />
       <Route
         path="/*"
         element={
@@ -48,6 +52,7 @@ export default function App() {
         <Route path="discounts" element={<DiscountsPage />} />
         <Route path="reviews" element={<ReviewsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="dinein/cafe-qr" element={<CafeQrPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>

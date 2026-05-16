@@ -42,6 +42,7 @@ import EditNoteRoundedIcon            from '@mui/icons-material/EditNoteRounded'
 import LocalOfferRoundedIcon          from '@mui/icons-material/LocalOfferRounded'
 import DeliveryDiningRoundedIcon     from '@mui/icons-material/DeliveryDiningRounded'
 import ShoppingBagRoundedIcon        from '@mui/icons-material/ShoppingBagRounded'
+import PrintRoundedIcon              from '@mui/icons-material/PrintRounded'
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { usePosStore }     from '../state/posStore.js'
 import { fetchOrderStatus } from '../data/api.js'
@@ -105,6 +106,59 @@ function KitchenStatusBanner({ status }) {
       )}
     </Box>
   )
+}
+
+// ─── Print KOT helper ────────────────────────────────────────────────────────
+
+function printKot({ lines, table, orderMode, kdsSent, unsentLines, orderNumber }) {
+  const toSend = kdsSent ? unsentLines : lines
+  const now    = new Date()
+  const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+  const kotType = kdsSent ? 'Add-on' : 'New'
+  const locationLine = orderMode === 'Dine-In' && table
+    ? `Table: ${table.name}`
+    : `Mode: ${orderMode}`
+
+  const itemRows = toSend.map((l) => {
+    const noteLine = l.notes
+      ? `<div style="font-style:italic;margin-left:28px;font-size:12px;">${l.notes}</div>`
+      : ''
+    return `<div style="margin:4px 0;">${String(l.qty).padEnd(3)}x  ${l.name}</div>${noteLine}`
+  }).join('')
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  body { font-family: 'Courier New', Courier, monospace; width: 80mm; margin: 0 auto; padding: 8px; font-size: 14px; }
+  .center { text-align: center; }
+  .bold { font-weight: bold; }
+  .divider { border: none; border-top: 1px dashed #000; margin: 8px 0; }
+</style>
+</head>
+<body>
+  <div class="center bold" style="font-size:16px;">Le Frais</div>
+  <div class="center" style="font-size:13px;">KITCHEN ORDER TICKET</div>
+  <hr class="divider" />
+  <div>KOT: ${kotType}</div>
+  <div>${locationLine}</div>
+  <div>Date: ${dateStr}</div>
+  <div>Time: ${timeStr}</div>
+  ${orderNumber ? `<div>Order #: ${orderNumber}</div>` : ''}
+  <hr class="divider" />
+  ${itemRows}
+  <hr class="divider" />
+</body>
+</html>`
+
+  const win = window.open('', '_blank', 'width=320,height=600')
+  if (!win) return
+  win.document.write(html)
+  win.document.close()
+  win.print()
+  setTimeout(() => win.close(), 500)
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
@@ -238,8 +292,8 @@ export function OrderPanel() {
   const kdsCfg = useMemo(() => {
     if (!kdsSent || hasUnsentItems) {
       return {
-        label:    kdsSent ? 'Send Add-on KOT' : 'Send KDS',
-        Icon:     kdsSent ? AddShoppingCartRoundedIcon : SendRoundedIcon,
+        label:    kdsSent ? 'Print Add-on KOT' : 'Save & Print KOT',
+        Icon:     PrintRoundedIcon,
         disabled: !hasItems,
         variant:  'outlined',
         color:    'primary',
@@ -611,12 +665,12 @@ export function OrderPanel() {
             </Box>
             <Box>
               <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.1 }}>
-                {kdsSent ? 'Send Add-on to Kitchen?' : 'Send to Kitchen?'}
+                {kdsSent ? 'Print Add-on KOT?' : 'Save & Print KOT?'}
               </Typography>
               <Typography variant="caption" sx={{ opacity: 0.75 }}>
                 {kdsSent
-                  ? `${unsentLines.reduce((s, l) => s + l.qty, 0)} new item(s) will be sent`
-                  : 'This will send a KOT to the kitchen display'}
+                  ? `${unsentLines.reduce((s, l) => s + l.qty, 0)} new item(s) will be saved and printed`
+                  : 'This will save the order and print a KOT'}
               </Typography>
             </Box>
           </Box>
@@ -680,11 +734,15 @@ export function OrderPanel() {
           <Button fullWidth variant="outlined" onClick={() => setKdsOpen(false)} sx={{ borderRadius: 2.5, fontWeight: 800, py: 1 }}>
             Cancel
           </Button>
-          <Button fullWidth variant="contained" startIcon={<KitchenRoundedIcon />}
-            onClick={() => { sendKot(order.id); setKdsOpen(false) }}
+          <Button fullWidth variant="contained" startIcon={<PrintRoundedIcon />}
+            onClick={() => {
+              sendKot(order.id)
+              printKot({ lines: order.lines, table, orderMode, kdsSent, unsentLines, orderNumber: order.orderNumber })
+              setKdsOpen(false)
+            }}
             sx={{ borderRadius: 2.5, fontWeight: 800, py: 1 }}
           >
-            Send to Kitchen
+            Save & Print KOT
           </Button>
         </DialogActions>
       </Dialog>

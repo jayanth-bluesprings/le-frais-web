@@ -5,8 +5,21 @@ const { verifyToken, optionalAuth } = require('../middleware/auth');
 const router = Router();
 
 // GET /api/discounts — list active, valid, not-exhausted discounts (public)
+// Targeted discounts (customer_ids set) are only returned for that specific customer.
+// Global discounts (customer_ids IS NULL) are returned to everyone.
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
+    const userId = req.user?.userId ?? null;
+    const params = [];
+    let customerFilter;
+
+    if (userId) {
+      params.push(userId);
+      customerFilter = `AND (customer_ids IS NULL OR $${params.length} = ANY(customer_ids))`;
+    } else {
+      customerFilter = `AND customer_ids IS NULL`;
+    }
+
     const result = await pool.query(
       `SELECT id, code, description,
               discount_type AS "discountType",
@@ -24,7 +37,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
          AND (valid_from IS NULL OR valid_from <= NOW())
          AND (valid_till IS NULL OR valid_till > NOW())
          AND (max_usage = 0 OR usage_count < max_usage)
-       ORDER BY created_at DESC`
+         ${customerFilter}
+       ORDER BY created_at DESC`,
+      params
     );
     res.json({ data: result.rows });
   } catch (err) {
@@ -55,6 +70,14 @@ router.post('/validate', optionalAuth, async (req, res, next) => {
     // Check usage limit
     if (d.max_usage > 0 && d.usage_count >= d.max_usage) {
       return res.json({ valid: false, message: 'Discount code usage limit reached' });
+    }
+
+    // If discount has customer_ids restriction, verify the user is in the list
+    if (d.customer_ids && d.customer_ids.length > 0) {
+      const userId = req.user?.userId;
+      if (!userId || !d.customer_ids.includes(userId)) {
+        return res.json({ valid: false, message: 'This offer is not available for your account' });
+      }
     }
 
     const minOrderValue = parseFloat(d.min_order_value) || 0;
@@ -123,6 +146,14 @@ async function applyDiscount(req, res, next) {
     // Check usage limit
     if (discount.max_usage > 0 && discount.usage_count >= discount.max_usage) {
       return res.status(400).json({ message: 'Discount code usage limit reached', errorCode: 'USAGE_LIMIT_REACHED' });
+    }
+
+    // If discount has customer_ids restriction, verify the user is in the list
+    if (discount.customer_ids && discount.customer_ids.length > 0) {
+      const userId = req.user?.userId;
+      if (!userId || !discount.customer_ids.includes(userId)) {
+        return res.status(403).json({ message: 'This offer is not available for your account', errorCode: 'NOT_ELIGIBLE' });
+      }
     }
 
     const orderResult = await pool.query(

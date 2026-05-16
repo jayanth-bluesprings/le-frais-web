@@ -48,6 +48,27 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// GET /api/backoffice/customers/search?search=xyz&limit=20
+// Lightweight search returning id, first_name, last_name, email — used for discount customer targeting UI
+router.get('/search', async (req, res, next) => {
+  try {
+    const { search = '', limit = 20 } = req.query;
+    const params = [`%${search}%`, Math.min(+limit, 100)];
+
+    const { rows } = await pool.query(
+      `SELECT id, first_name, last_name, email
+       FROM customers
+       WHERE (first_name || ' ' || last_name) ILIKE $1
+          OR email ILIKE $1
+          OR phone ILIKE $1
+       ORDER BY first_name, last_name
+       LIMIT $2`,
+      params
+    );
+    res.json({ data: rows });
+  } catch (err) { next(err); }
+});
+
 // GET /api/backoffice/customers/:id
 router.get('/:id', async (req, res, next) => {
   try {

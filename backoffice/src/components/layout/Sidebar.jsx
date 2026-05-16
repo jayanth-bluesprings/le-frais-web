@@ -31,6 +31,7 @@ import {
   ManageAccounts as ManageAccountsIcon,
   ExpandLess, ExpandMore,
   Logout as LogoutIcon,
+  QrCode2 as QrCode2Icon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore.js';
@@ -76,6 +77,13 @@ const NAV = [
     label: 'Online Order',
     icon: <ShoppingCartIcon {...sm} />,
     expand: true,
+  },
+  {
+    label: 'Dine In / Take Away',
+    icon: <QrCode2Icon {...sm} />,
+    children: [
+      { label: 'Café Entrance QR', icon: <QrCode2Icon {...sm} />, path: '/dinein/cafe-qr' },
+    ],
   },
   {
     label: 'Delivery Platforms',

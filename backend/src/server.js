@@ -64,6 +64,7 @@ const paymentsRouter = require('./routes/payments');
 const deliveryRouter = require('./routes/delivery');
 const { router: discountsRouter } = require('./routes/discounts');
 const { router: reviewsRouter } = require('./routes/reviews');
+const { router: loyaltyRouter } = require('./routes/loyalty');
 const notificationsRouter = require('./routes/notifications');
 const supportRouter = require('./routes/support');
 const dineinRouter = require('./routes/dinein');
@@ -124,6 +125,8 @@ app.use('/api/dinein', dineinRouter);
 
 // ── Customer routes ────────────────────────────────────────────────────────
 app.use('/api/customer', customersRouter);
+app.use('/api/customer', loyaltyRouter);   // GET /api/customer/loyalty
+app.use('/api/orders', loyaltyRouter);     // POST /api/orders/:orderId/redeem-loyalty  |  /earn-loyalty
 app.use('/api/orders', ordersRouter);
 app.use('/api/payments', paymentsRouter);
 app.use('/api/delivery', deliveryRouter);

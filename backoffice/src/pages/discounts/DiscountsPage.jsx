@@ -1,25 +1,28 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import {
   Box, Card, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Typography, Button, TextField, Chip,
   Dialog, DialogTitle, DialogContent, DialogActions,
   FormControl, InputLabel, Select, MenuItem, IconButton,
   Tooltip, Alert, Switch, FormControlLabel, InputAdornment,
+  Autocomplete, CircularProgress,
 } from '@mui/material';
 import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
   LocalOffer as OfferIcon,
+  Person as PersonIcon,
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { discountsApi } from '../../api/discounts.js';
+import { customersApi } from '../../api/customers.js';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 
 const EMPTY = {
   code: '', description: '', discount_type: 'percentage', discount_value: '',
   max_discount: '', min_order_value: '', valid_from: '', valid_till: '',
-  max_usage: '', is_active: true,
+  max_usage: '', is_active: true, target_label: '',
 };
 
 export default function DiscountsPage() {
@@ -29,6 +32,10 @@ export default function DiscountsPage() {
   const [selected, setSelected] = useState(null);
   const [form, setForm]       = useState(EMPTY);
   const [err, setErr]         = useState('');
+  const [targetCustomers, setTargetCustomers] = useState([]);
+  const [customerSearch, setCustomerSearch]   = useState('');
+  const [customerOptions, setCustomerOptions] = useState([]);
+  const [searchLoading, setSearchLoading]     = useState(false);
 
   const activeParam = filter === 'active' ? 'true' : filter === 'inactive' ? 'false' : undefined;
   const { data: discounts = [], isLoading } = useQuery({
@@ -53,7 +60,20 @@ export default function DiscountsPage() {
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['discounts'] }),
   });
 
-  const openCreate = () => { setForm(EMPTY); setErr(''); setDialog('create'); };
+  const searchCustomers = useCallback(async (q) => {
+    if (!q || q.length < 2) { setCustomerOptions([]); return; }
+    setSearchLoading(true);
+    try {
+      const results = await customersApi.search(q);
+      setCustomerOptions(results || []);
+    } catch { setCustomerOptions([]); }
+    finally { setSearchLoading(false); }
+  }, []);
+
+  const openCreate = () => {
+    setForm(EMPTY); setErr(''); setTargetCustomers([]); setCustomerOptions([]);
+    setDialog('create');
+  };
   const openEdit   = (d) => {
     setSelected(d);
     setForm({
@@ -62,11 +82,19 @@ export default function DiscountsPage() {
       min_order_value: d.min_order_value || '', valid_from: d.valid_from ? d.valid_from.slice(0, 10) : '',
       valid_till: d.valid_till ? d.valid_till.slice(0, 10) : '',
       max_usage: d.max_usage || '', is_active: d.is_active,
+      target_label: d.target_label || '',
     });
+    setTargetCustomers(d.customer_ids
+      ? (d.customer_ids_detail || d.customer_ids.map(id => ({ id, first_name: id, last_name: '' })))
+      : []);
+    setCustomerOptions([]);
     setErr('');
     setDialog('edit');
   };
-  const closeDialog = () => { setDialog(null); setSelected(null); setErr(''); };
+  const closeDialog = () => {
+    setDialog(null); setSelected(null); setErr('');
+    setTargetCustomers([]); setCustomerOptions([]);
+  };
 
   const setF = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.value }));
 
@@ -80,6 +108,8 @@ export default function DiscountsPage() {
       max_usage:       form.max_usage       ? +form.max_usage       : undefined,
       valid_from:      form.valid_from || undefined,
       valid_till:      form.valid_till || undefined,
+      customer_ids:    targetCustomers.length > 0 ? targetCustomers.map(c => c.id) : null,
+      target_label:    form.target_label || undefined,
     };
     if (dialog === 'create') createMut.mutate(body);
     else updateMut.mutate({ id: selected.id, body });
@@ -118,6 +148,7 @@ export default function DiscountsPage() {
                 <TableCell align="right">Value</TableCell>
                 <TableCell align="right">Min Order</TableCell>
                 <TableCell align="right">Usage</TableCell>
+                <TableCell>Target</TableCell>
                 <TableCell>Validity</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell align="right">Actions</TableCell>
@@ -127,7 +158,7 @@ export default function DiscountsPage() {
               {isLoading ? (
                 <TableRow><TableCell colSpan={8} align="center" sx={{ py: 6, color: 'text.secondary' }}>Loading…</TableCell></TableRow>
               ) : discounts.length === 0 ? (
-                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 6, color: 'text.secondary' }}>No discounts found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 6, color: 'text.secondary' }}>No discounts found</TableCell></TableRow>
               ) : discounts.map((d) => {
                 const expired = isExpired(d);
                 return (
@@ -157,6 +188,22 @@ export default function DiscountsPage() {
                       <Typography variant="body2">
                         {d.usage_count}{d.max_usage ? ` / ${d.max_usage}` : ''}
                       </Typography>
+                    </TableCell>
+                    <TableCell>
+                      {d.customer_ids && d.customer_ids.length > 0 ? (
+                        <Tooltip title={d.target_label || `${d.customer_ids.length} user(s)`}>
+                          <Chip
+                            size="small"
+                            icon={<PersonIcon sx={{ fontSize: '14px !important' }} />}
+                            label={d.target_label || `${d.customer_ids.length} user(s)`}
+                            variant="outlined"
+                            color="secondary"
+                            sx={{ maxWidth: 120 }}
+                          />
+                        </Tooltip>
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">All</Typography>
+                      )}
                     </TableCell>
                     <TableCell>
                       {d.valid_till ? (
@@ -237,6 +284,63 @@ export default function DiscountsPage() {
             control={<Switch checked={form.is_active} onChange={(e) => setForm(f => ({ ...f, is_active: e.target.checked }))} color="primary" />}
             label="Active"
           />
+          <Box>
+            <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+              Target Users (leave empty for all customers)
+            </Typography>
+            <Autocomplete
+              multiple
+              options={customerOptions}
+              value={targetCustomers}
+              onChange={(_, val) => setTargetCustomers(val)}
+              inputValue={customerSearch}
+              onInputChange={(_, val) => {
+                setCustomerSearch(val);
+                searchCustomers(val);
+              }}
+              getOptionLabel={(o) => `${o.first_name} ${o.last_name || ''}`.trim() + (o.email ? ` (${o.email})` : '')}
+              isOptionEqualToValue={(a, b) => a.id === b.id}
+              loading={searchLoading}
+              filterOptions={(x) => x}
+              renderTags={(value, getTagProps) =>
+                value.map((option, index) => (
+                  <Chip
+                    key={option.id}
+                    label={`${option.first_name} ${option.last_name || ''}`.trim()}
+                    size="small"
+                    {...getTagProps({ index })}
+                  />
+                ))
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  placeholder="Search by name or email…"
+                  size="small"
+                  InputProps={{
+                    ...params.InputProps,
+                    endAdornment: (
+                      <>
+                        {searchLoading && <CircularProgress size={16} />}
+                        {params.InputProps.endAdornment}
+                      </>
+                    ),
+                  }}
+                />
+              )}
+            />
+            {targetCustomers.length > 0 && (
+              <TextField
+                label="Target Label (optional)"
+                placeholder="e.g. VIP Members, Birthday Offer"
+                value={form.target_label}
+                onChange={setF('target_label')}
+                size="small"
+                fullWidth
+                sx={{ mt: 1.5 }}
+              />
+            )}
+          </Box>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={closeDialog}>Cancel</Button>

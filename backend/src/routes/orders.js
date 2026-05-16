@@ -9,6 +9,7 @@ const { verifyToken, verifyAdmin, optionalAuth } = require('../middleware/auth')
 const { broadcast } = require('../websockets/orderBroadcaster');
 const { applyDiscount } = require('./discounts');
 const { submitReview } = require('./reviews');
+const { earnLoyaltyPoints } = require('./loyalty');
 
 const router = express.Router();
 
@@ -652,6 +653,23 @@ router.post('/:id/payment/:method', optionalAuth, async (req, res, next) => {
         message: getStatusMessage('COMPLETED'),
       });
 
+      // Earn loyalty points for the completed order
+      if (customerId) {
+        try {
+          const orderForPoints = await pool.query(
+            'SELECT total_amount FROM orders WHERE id = $1',
+            [orderId]
+          );
+          if (orderForPoints.rows.length > 0) {
+            await earnLoyaltyPoints(
+              customerId,
+              orderId,
+              Number(orderForPoints.rows[0].total_amount)
+            );
+          }
+        } catch (_) {}
+      }
+
       // Start review workflow so the customer can rate their order within 30 days
       if (customerId) {
         try {
@@ -731,6 +749,38 @@ router.post('/:id/status', async (req, res, next) => {
     if (updateResult.rows.length === 0) {
       // Row not in DB yet — Temporal will create it and then process the signal above.
       return res.json({ orderId, status: newStatus, updated: false });
+    }
+
+    // Auto-book delivery when restaurant accepts a delivery order
+    if (newStatus === 'ACCEPTED') {
+      const deliveryInfo = await pool.query(
+        `SELECT o.order_type, o.order_number, da.full_address, da.latitude, da.longitude
+         FROM orders o
+         LEFT JOIN delivery_addresses da ON da.id = o.delivery_address_id
+         WHERE o.id = $1`,
+        [orderId]
+      );
+      const info = deliveryInfo.rows[0];
+      if (info?.order_type === 'Delivery' || info?.order_type === 'delivery') {
+        try {
+          const { bookDelivery } = require('../services/deliveryBooking');
+          const booking = await bookDelivery({
+            orderId,
+            orderNumber: info.order_number,
+            deliveryAddress: info.full_address || '',
+            deliveryLat: info.latitude,
+            deliveryLon: info.longitude,
+          });
+          // Store booking reference
+          await pool.query(
+            `UPDATE orders SET special_instructions = COALESCE(special_instructions, '') || $1 WHERE id = $2`,
+            [`\n[Delivery booking: ${booking.bookingId} via ${booking.provider}]`, orderId]
+          );
+        } catch (err) {
+          console.error('Delivery booking failed:', err.message);
+          // Non-fatal — order proceeds even if booking fails
+        }
+      }
     }
 
     // Broadcast to WebSocket clients watching this order
