@@ -82,12 +82,15 @@ router.get('/menu/:itemId', optionalAuth, async (req, res, next) => {
               r.helpful_count AS "helpfulCount",
               r.is_verified_purchase AS "isVerifiedPurchase",
               r.created_at AS "createdAt",
-              c.first_name AS "reviewerFirstName"
+              CASE WHEN c.last_name IS NOT NULL AND c.last_name != ''
+                   THEN c.first_name || ' ' || LEFT(c.last_name, 1) || '.'
+                   ELSE COALESCE(c.first_name, 'Customer')
+              END AS "reviewerName"
        FROM reviews r
        LEFT JOIN customers c ON c.id = r.customer_id
        WHERE r.menu_item_id = $1
        ORDER BY r.created_at DESC
-       LIMIT 50`,
+       LIMIT 100`,
       [req.params.itemId]
     );
 
