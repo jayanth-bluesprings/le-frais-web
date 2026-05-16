@@ -7,4 +7,5 @@ export const itemsApi = {
   update:      (id, body)   => client.put(`/backoffice/items/${id}`, body).then(r => r.data.data),
   remove:      (id)         => client.delete(`/backoffice/items/${id}`).then(r => r.data),
   bulkImport:  (items)      => client.post('/backoffice/items/bulk-import', { items }).then(r => r.data.data),
+  reorder:     (items)      => client.put('/backoffice/items/reorder', { items }).then(r => r.data),
 };

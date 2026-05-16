@@ -149,6 +149,33 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+// PUT /api/backoffice/items/reorder  — bulk update display_order
+router.put('/reorder', async (req, res, next) => {
+  try {
+    const { items } = req.body; // [{ id, displayOrder }]
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: 'items array is required' });
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const { id, displayOrder } of items) {
+        await client.query(
+          'UPDATE menu_items SET display_order = $1, updated_at = NOW() WHERE id = $2',
+          [displayOrder, id]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    res.json({ message: 'Order saved' });
+  } catch (err) { next(err); }
+});
+
 // PUT /api/backoffice/items/:id
 router.put('/:id', async (req, res, next) => {
   try {

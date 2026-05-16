@@ -1,8 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   Box, Typography, TextField, InputAdornment, Chip, Card, CardMedia,
   CardContent, Switch, Tooltip, CircularProgress, Avatar, Stack,
   IconButton, FormControl, Select, MenuItem, InputLabel, Skeleton,
+  Button, Alert,
 } from '@mui/material';
 import {
   Search as SearchIcon,
@@ -10,6 +11,10 @@ import {
   MenuBook as MenuBookIcon,
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
+  DragIndicator as DragIndicatorIcon,
+  SwapVert as SwapVertIcon,
+  Save as SaveIcon,
+  Close as CloseIcon,
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { itemsApi } from '../../api/items.js';
@@ -167,6 +172,75 @@ export default function UnifiedMenuPage() {
   const [search, setSearch] = useState('');
   const [availFilter, setAvailFilter] = useState('all');
 
+  // ── Reorder mode ────────────────────────────────────────────────────────
+  const [isReordering, setIsReordering] = useState(false);
+  const [reorderList, setReorderList] = useState([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const dragSrc = useRef(null);
+  const qc = useQueryClient();
+
+  function enterReorder() {
+    setSaveError('');
+    setReorderList([...allItems]);
+    setIsReordering(true);
+  }
+
+  function exitReorder() {
+    setIsReordering(false);
+    setReorderList([]);
+    setSaveError('');
+  }
+
+  function onDragStart(e, idx) {
+    dragSrc.current = idx;
+    e.dataTransfer.effectAllowed = 'move';
+  }
+
+  function onDragOver(e, idx) {
+    e.preventDefault();
+    if (dragSrc.current === null || dragSrc.current === idx) return;
+    const src = reorderList[dragSrc.current];
+    const tgt = reorderList[idx];
+    if (src.categoryId !== tgt.categoryId) return; // no cross-category moves
+    const next = [...reorderList];
+    next.splice(dragSrc.current, 1);
+    next.splice(idx, 0, src);
+    dragSrc.current = idx;
+    setReorderList(next);
+  }
+
+  function onDragEnd() {
+    dragSrc.current = null;
+  }
+
+  async function saveOrder() {
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      // Assign 0-based displayOrder within each category
+      const byCat = new Map();
+      for (const item of reorderList) {
+        const key = item.categoryId || '__none__';
+        if (!byCat.has(key)) byCat.set(key, []);
+        byCat.get(key).push(item);
+      }
+      const updates = [];
+      for (const items of byCat.values()) {
+        items.forEach((item, i) => updates.push({ id: item.id, displayOrder: i }));
+      }
+      await itemsApi.reorder(updates);
+      await qc.invalidateQueries({ queryKey: ['unified-menu'] });
+      setIsReordering(false);
+      setReorderList([]);
+    } catch {
+      setSaveError('Failed to save order. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
     queryFn: categoriesApi.list,
@@ -219,6 +293,139 @@ export default function UnifiedMenuPage() {
   const availableCount   = allItems.filter((i) => i.isAvailable).length;
   const unavailableCount = allItems.length - availableCount;
 
+  // ── Reorder view ────────────────────────────────────────────────────────
+  if (isReordering) {
+    // Group reorderList by category (preserve category display_order via categories array)
+    const catOrder = categories.map((c) => c.id);
+    const grouped = new Map();
+    for (const item of reorderList) {
+      const key = item.categoryId || '__none__';
+      if (!grouped.has(key)) grouped.set(key, { label: item.categoryName || 'Uncategorised', items: [] });
+      grouped.get(key).items.push(item);
+    }
+    // Sort groups by category display order
+    const sortedGroups = [...grouped.entries()].sort(([a], [b]) => {
+      const ia = catOrder.indexOf(a);
+      const ib = catOrder.indexOf(b);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
+
+    return (
+      <Box>
+        <PageHeader title="Reorder Menu Items" subtitle="Drag items within a category to set display order" />
+
+        {/* Toolbar */}
+        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 3 }}>
+          <Button
+            variant="contained"
+            startIcon={isSaving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
+            onClick={saveOrder}
+            disabled={isSaving}
+            sx={{ bgcolor: '#16A34A', '&:hover': { bgcolor: '#15803D' }, textTransform: 'none', fontWeight: 700 }}
+          >
+            {isSaving ? 'Saving…' : 'Save Order'}
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<CloseIcon />}
+            onClick={exitReorder}
+            disabled={isSaving}
+            sx={{ textTransform: 'none', color: '#64748B', borderColor: '#E2E8F0' }}
+          >
+            Cancel
+          </Button>
+          <Typography variant="caption" sx={{ color: '#94A3B8', ml: 1 }}>
+            Drag items within a category • Cross-category moves are not allowed here
+          </Typography>
+        </Stack>
+
+        {saveError && <Alert severity="error" sx={{ mb: 2 }}>{saveError}</Alert>}
+
+        {/* Draggable list grouped by category */}
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {sortedGroups.map(([catId, { label, items: catItems }]) => (
+            <Box key={catId}>
+              {/* Category header */}
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
+                <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '0.95rem' }}>{label}</Typography>
+                <Chip label={catItems.length} size="small"
+                  sx={{ height: 20, fontSize: '0.7rem', bgcolor: '#F1F5F9', color: '#64748B', '& .MuiChip-label': { px: '6px' } }} />
+                <Box sx={{ flex: 1, height: '1px', bgcolor: '#E2E8F0' }} />
+              </Box>
+
+              {/* Draggable rows */}
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                {catItems.map((item) => {
+                  const globalIdx = reorderList.findIndex((i) => i.id === item.id);
+                  const posInCat = catItems.findIndex((i) => i.id === item.id);
+                  return (
+                    <Box
+                      key={item.id}
+                      draggable
+                      onDragStart={(e) => onDragStart(e, globalIdx)}
+                      onDragOver={(e) => onDragOver(e, globalIdx)}
+                      onDragEnd={onDragEnd}
+                      sx={{
+                        display: 'flex', alignItems: 'center', gap: 1.5,
+                        p: '10px 14px',
+                        border: '1px solid #E2E8F0',
+                        borderRadius: '10px',
+                        bgcolor: '#fff',
+                        cursor: 'grab',
+                        userSelect: 'none',
+                        '&:hover': { bgcolor: '#F8FAFC', borderColor: '#CBD5E1' },
+                        '&:active': { cursor: 'grabbing' },
+                      }}
+                    >
+                      <DragIndicatorIcon sx={{ color: '#CBD5E1', fontSize: 20, flexShrink: 0 }} />
+
+                      {/* Position badge */}
+                      <Box sx={{
+                        width: 24, height: 24, borderRadius: '6px',
+                        bgcolor: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                      }}>
+                        <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748B' }}>
+                          {posInCat + 1}
+                        </Typography>
+                      </Box>
+
+                      {/* Veg dot */}
+                      <Box sx={{
+                        width: 14, height: 14, borderRadius: '3px', flexShrink: 0,
+                        border: `2px solid ${item.isVeg ? '#16A34A' : '#EF4444'}`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: item.isVeg ? '#16A34A' : '#EF4444' }} />
+                      </Box>
+
+                      {/* Thumbnail */}
+                      {item.imageUrl ? (
+                        <Box component="img" src={item.imageUrl} alt={item.name}
+                          sx={{ width: 36, height: 36, borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />
+                      ) : (
+                        <Box sx={{ width: 36, height: 36, borderRadius: '6px', bgcolor: '#F1F5F9',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <MenuBookIcon sx={{ fontSize: 16, color: '#CBD5E1' }} />
+                        </Box>
+                      )}
+
+                      <Typography sx={{ flex: 1, fontWeight: 600, fontSize: '0.875rem' }}>{item.name}</Typography>
+
+                      <Typography sx={{ fontSize: '0.85rem', fontWeight: 700, color: '#16A34A', flexShrink: 0 }}>
+                        ₹{(item.priceCents / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </Typography>
+                    </Box>
+                  );
+                })}
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    );
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
   return (
     <Box>
       <PageHeader
@@ -227,7 +434,7 @@ export default function UnifiedMenuPage() {
       />
 
       {/* Stats row */}
-      <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap' }}>
+      <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap', alignItems: 'center' }}>
         <Chip
           icon={<CheckCircleIcon sx={{ fontSize: '14px !important' }} />}
           label={`${availableCount} Available`}
@@ -242,6 +449,17 @@ export default function UnifiedMenuPage() {
           label={`${categories.length} Categories`}
           sx={{ bgcolor: '#F8FAFC', color: '#64748B', border: '1px solid #E2E8F0', fontWeight: 600 }}
         />
+        <Box sx={{ flex: 1 }} />
+        <Button
+          variant="outlined"
+          startIcon={<SwapVertIcon />}
+          onClick={enterReorder}
+          disabled={allItems.length === 0}
+          sx={{ textTransform: 'none', fontWeight: 600, borderColor: '#E2E8F0', color: '#475569',
+            '&:hover': { borderColor: '#16A34A', color: '#16A34A', bgcolor: '#F0FDF4' } }}
+        >
+          Reorder Items
+        </Button>
       </Stack>
 
       {/* Filters */}
