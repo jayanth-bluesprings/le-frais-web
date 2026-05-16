@@ -23,11 +23,13 @@ const config = {
     refreshExpiry: process.env.JWT_REFRESH_EXPIRY || '30d',
   },
   payment: {
-    gateway: process.env.PAYMENT_GATEWAY || 'mock',
-    stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
-    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
-    razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
-    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+    gateway:               process.env.PAYMENT_GATEWAY || 'mock',
+    stripeSecretKey:       process.env.STRIPE_SECRET_KEY || '',
+    stripePublishableKey:  process.env.STRIPE_PUBLISHABLE_KEY || '',
+    stripeWebhookSecret:   process.env.STRIPE_WEBHOOK_SECRET || '',
+    razorpayKeyId:         process.env.RAZORPAY_KEY_ID || '',
+    razorpayKeySecret:     process.env.RAZORPAY_KEY_SECRET || '',
+    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   },
   restaurant: {
     lat: parseFloat(process.env.RESTAURANT_LAT || '12.9716'),
