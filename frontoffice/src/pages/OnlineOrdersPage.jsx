@@ -340,7 +340,7 @@ function OrderCard({ order, onAction, theme }) {
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Box>
               <Typography variant="subtitle2" sx={{ fontWeight: 900, letterSpacing: '-0.01em', lineHeight: 1 }}>
-                #{order.id.split('-')[0].toUpperCase()}
+                #{order.orderNumber ?? order.id.split('-')[0].toUpperCase()}
               </Typography>
               {customerName && (
                 <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>{customerName}</Typography>
@@ -572,7 +572,7 @@ function HistoryOrderCard({ order, theme }) {
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <Box>
             <Typography variant="subtitle2" sx={{ fontWeight: 900, letterSpacing: '-0.01em', lineHeight: 1.1 }}>
-              #{order.id.split('-')[0].toUpperCase()}
+              #{order.orderNumber ?? order.id.split('-')[0].toUpperCase()}
             </Typography>
             <Tooltip title={formattedTime}>
               <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, cursor: 'default' }}>
