@@ -54,7 +54,7 @@ async function createOrder(payload) {
       resolvedTableName = table.table_name;
     }
 
-    await client.query(
+    const insertResult = await client.query(
       `INSERT INTO orders
          (id, customer_id, order_type, table_id, table_number, customer_name, phone,
           delivery_address, status, payment_status, payment_method,
@@ -63,7 +63,8 @@ async function createOrder(payload) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
        ON CONFLICT (id) DO UPDATE SET
          total_amount = EXCLUDED.total_amount,
-         updated_at   = NOW()`,
+         updated_at   = NOW()
+       RETURNING order_number AS "orderNumber"`,
       [
         orderId, customerId, orderType, tableId || null, resolvedTableNumber, customerName, phone,
         deliveryAddress, 'PLACED', 'PENDING', paymentMethod,
@@ -71,6 +72,7 @@ async function createOrder(payload) {
         totalAmount, specialInstructions, estimatedTime, source,
       ]
     );
+    const orderNumber = insertResult.rows[0]?.orderNumber ?? null;
 
     // Delete existing items (idempotent re-run support)
     await client.query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
@@ -140,7 +142,7 @@ async function createOrder(payload) {
       WHERE LOWER(mi.name) = oi.lname
     `, [orderId]).catch(() => {});
 
-    return { orderId };
+    return { orderId, orderNumber };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

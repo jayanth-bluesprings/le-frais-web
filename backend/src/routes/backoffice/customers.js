@@ -68,8 +68,7 @@ router.get('/:id', async (req, res, next) => {
     if (!rows.length) return res.status(404).json({ error: 'Customer not found' });
 
     const { rows: orders } = await pool.query(
-      `SELECT id, UPPER(SUBSTRING(id::text, 1, 8)) AS order_number,
-              status, total_amount, source, created_at
+      `SELECT id, order_number, status, total_amount, source, created_at
        FROM orders WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`,
       [req.params.id]
     );

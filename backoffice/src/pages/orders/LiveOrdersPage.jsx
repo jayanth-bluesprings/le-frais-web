@@ -94,8 +94,9 @@ function elapsed(isoDate) {
   return `${Math.floor(diff / 3600)}h ago`;
 }
 
-function shortId(id = '') {
-  return `#${id.slice(0, 6).toUpperCase()}`;
+function shortId(order = {}) {
+  if (order.orderNumber) return `#${order.orderNumber}`;
+  return `#${(order.id || '').slice(0, 6).toUpperCase()}`;
 }
 
 function rs(amount) {
@@ -146,7 +147,7 @@ function OrderCard({ order, colColor, nextStatus, nextLabel }) {
         {/* Row 1: ID + type + time + menu */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
           <Typography variant="body2" sx={{ fontWeight: 800, fontFamily: 'monospace', letterSpacing: '0.05em' }}>
-            {shortId(order.id)}
+            {shortId(order)}
           </Typography>
           <Chip
             icon={typeMeta.icon}

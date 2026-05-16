@@ -20,6 +20,7 @@ const VALID_STATUSES = ['PLACED', 'ACCEPTED', 'CONFIRMED', 'PREPARING', 'READY',
 
 const ORDER_SELECT = `
   o.id,
+  o.order_number AS "orderNumber",
   o.customer_id AS "customerId",
   o.order_type AS "orderType",
   o.table_id AS "tableId",
@@ -344,8 +345,8 @@ router.post('/', optionalAuth, async (req, res, next) => {
   try {
     if (config.temporal.disabled) {
       // Temporal not configured — run the DB activity directly
-      await createOrderDirect(payload);
-      return res.status(201).json({ orderId });
+      const result = await createOrderDirect(payload);
+      return res.status(201).json({ orderId, orderNumber: result.orderNumber });
     }
 
     const client = await getTemporalClient();
@@ -359,13 +360,18 @@ router.post('/', optionalAuth, async (req, res, next) => {
       if (e.constructor.name !== 'WorkflowExecutionAlreadyStartedError') throw e;
     }
 
-    return res.status(201).json({ orderId });
+    // Workflow is async — try to read back the order_number if the row already exists
+    const { rows } = await pool.query(
+      'SELECT order_number AS "orderNumber" FROM orders WHERE id = $1',
+      [orderId]
+    ).catch(() => ({ rows: [] }));
+    return res.status(201).json({ orderId, orderNumber: rows[0]?.orderNumber ?? null });
   } catch (err) {
     // Temporal connection error at runtime — fall back to direct insert
     if (!config.temporal.disabled && err.code === 'UNAVAILABLE') {
       try {
-        await createOrderDirect(payload);
-        return res.status(201).json({ orderId });
+        const result = await createOrderDirect(payload);
+        return res.status(201).json({ orderId, orderNumber: result.orderNumber });
       } catch (dbErr) { return next(dbErr); }
     }
     next(err);

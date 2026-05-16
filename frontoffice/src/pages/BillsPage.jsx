@@ -132,7 +132,7 @@ function LiveQueueCard({ bill, onMarkServed, now, orders }) {
           <Box>
             <Stack direction="row" alignItems="center" spacing={1}>
               <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1 }}>
-                #{bill.billNo}
+                #{bill.orderNumber ?? bill.billNo}
               </Typography>
               <Chip
                 size="small"

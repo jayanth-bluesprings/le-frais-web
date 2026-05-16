@@ -336,6 +336,15 @@ export const usePosStore = create((set, get) => ({
         customerName: order.customer?.name,
         phone: order.customer?.phone,
         items: itemsPayload,
+      }).then((data) => {
+        const orderNumber = data?.orderNumber
+        if (!orderNumber) return
+        set((s) => {
+          const fresh = cloneMutableState(s)
+          const o = fresh.orders.find((x) => x.id === order.id)
+          if (o) { o.orderNumber = orderNumber; saveState(stripUi(fresh)) }
+          return fresh
+        })
       }).catch(console.error)
 
       saveState(stripUi(next))
@@ -457,8 +466,9 @@ export const usePosStore = create((set, get) => ({
       const tableNumStr = order.tableName ? order.tableName.replace(/\D/g, '') : ''
       const tableNumberInt = tableNumStr ? parseInt(tableNumStr, 10) : null
 
+      const capturedOrderId = order.id
       createOrder({
-        orderId: order.id,
+        orderId: capturedOrderId,
         orderType: order.type,
         tableName: order.tableName || null,
         tableNumber: tableNumberInt,
@@ -466,10 +476,20 @@ export const usePosStore = create((set, get) => ({
         phone: resolvedPhone,
         items: itemsPayload,
         paymentMethod: paymentMode.toUpperCase(),
-      }).then(() => {
-        if (kitchenAlreadyDone) updateOrderStatus(order.id, 'COMPLETED').catch(console.error)
+      }).then((data) => {
+        if (kitchenAlreadyDone) updateOrderStatus(capturedOrderId, 'COMPLETED').catch(console.error)
+        const orderNumber = data?.orderNumber
+        if (!orderNumber) return
+        // Patch the bill with the backend-assigned order number so the display
+        // shows the same number as the mobile app and backoffice.
+        set((s) => {
+          const fresh = cloneMutableState(s)
+          const bill = fresh.bills.find((b) => b.orderId === capturedOrderId)
+          if (bill) { bill.orderNumber = orderNumber; saveState(stripUi(fresh)) }
+          return fresh
+        })
       }).catch(() => {
-        if (kitchenAlreadyDone) updateOrderStatus(order.id, 'COMPLETED').catch(console.error)
+        if (kitchenAlreadyDone) updateOrderStatus(capturedOrderId, 'COMPLETED').catch(console.error)
       })
 
       saveState(stripUi(next))
