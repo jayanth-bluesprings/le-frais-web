@@ -1,5 +1,6 @@
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
@@ -7,6 +8,50 @@ const { WebSocketServer } = require('ws');
 
 const { pool } = require('./db');
 const { config } = require('./config');
+
+// ── Startup migrations ─────────────────────────────────────────────────────
+// Runs any .sql files from db/init/ that haven't been recorded in
+// schema_migrations yet.  Safe to call on every restart.
+
+async function runMigrations() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        filename TEXT PRIMARY KEY,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    const initDir = path.join(__dirname, '../db/init');
+    if (!fs.existsSync(initDir)) return;
+
+    const files = fs.readdirSync(initDir)
+      .filter(f => f.endsWith('.sql'))
+      .sort();
+
+    const { rows: applied } = await pool.query(
+      'SELECT filename FROM schema_migrations'
+    );
+    const appliedSet = new Set(applied.map(r => r.filename));
+
+    for (const file of files) {
+      if (appliedSet.has(file)) continue;
+      const sql = fs.readFileSync(path.join(initDir, file), 'utf8');
+      try {
+        await pool.query(sql);
+        await pool.query(
+          'INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING',
+          [file]
+        );
+        console.log(`  ✓ migration applied: ${file}`);
+      } catch (err) {
+        console.warn(`  ⚠ migration skipped (${file}): ${err.message}`);
+      }
+    }
+  } catch (err) {
+    console.warn('Migration runner error:', err.message);
+  }
+}
 const { errorHandler } = require('./middleware/errorHandler');
 
 // ── Route modules ──────────────────────────────────────────────────────────
@@ -197,10 +242,12 @@ server.on('upgrade', (req, socket, head) => {
 
 // ── Start ──────────────────────────────────────────────────────────────────
 
-server.listen(config.port, () => {
-  console.log(`✅ Le Frais API running on http://localhost:${config.port}`);
-  console.log(`   Health:    http://localhost:${config.port}/health`);
-  console.log(`   API:       http://localhost:${config.port}/api`);
-  console.log(`   WS Orders: ws://localhost:${config.port}/api/orders/:id/stream?token=...`);
-  console.log(`   WS KDS:    ws://localhost:${config.port}/api/admin/kds/stream?token=...`);
+runMigrations().then(() => {
+  server.listen(config.port, () => {
+    console.log(`✅ Le Frais API running on http://localhost:${config.port}`);
+    console.log(`   Health:    http://localhost:${config.port}/health`);
+    console.log(`   API:       http://localhost:${config.port}/api`);
+    console.log(`   WS Orders: ws://localhost:${config.port}/api/orders/:id/stream?token=...`);
+    console.log(`   WS KDS:    ws://localhost:${config.port}/api/admin/kds/stream?token=...`);
+  });
 });

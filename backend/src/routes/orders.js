@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const { pool } = require('../db');
 const { config } = require('../config');
 const { getTemporalClient } = require('../temporal/client');
-const { orderWorkflow, reviewWorkflow } = require('../temporal/workflows');
+const { orderWorkflow, reviewWorkflow, refundWorkflow } = require('../temporal/workflows');
 const { createOrder: createOrderDirect } = require('../temporal/activities');
 const { verifyToken, verifyAdmin, optionalAuth } = require('../middleware/auth');
 const { broadcast } = require('../websockets/orderBroadcaster');
@@ -39,6 +39,7 @@ const ORDER_SELECT = `
   o.total_amount AS total,
   o.estimated_time AS "estimatedTime",
   o.special_instructions AS "specialInstructions",
+  o.cancellation_reason AS "cancellationReason",
   o.created_at AS "createdAt",
   o.updated_at AS "updatedAt",
   o.completed_at AS "completedAt"
@@ -463,7 +464,9 @@ router.post('/:id/cancel', optionalAuth, async (req, res, next) => {
     const { reason } = req.body;
 
     const orderResult = await pool.query(
-      'SELECT id, status, customer_id AS "customerId" FROM orders WHERE id = $1',
+      `SELECT id, status, payment_status AS "paymentStatus", total_amount AS "totalAmount",
+              customer_id AS "customerId"
+       FROM orders WHERE id = $1`,
       [req.params.id]
     );
 
@@ -481,15 +484,18 @@ router.post('/:id/cancel', optionalAuth, async (req, res, next) => {
 
     const cancellableStatuses = ['PLACED', 'ACCEPTED', 'CONFIRMED'];
     if (!cancellableStatuses.includes(order.status)) {
+      const isPreparing = ['PREPARING', 'READY', 'OUT_FOR_DELIVERY'].includes(order.status);
       return res.status(400).json({
-        message: `Cannot cancel order with status: ${order.status}`,
+        message: isPreparing
+          ? 'Your order is already being prepared and cannot be cancelled.'
+          : `Cannot cancel order with status: ${order.status}`,
         errorCode: 'CANNOT_CANCEL',
       });
     }
 
+    // Cancel the order, storing reason in its own column (not special_instructions)
     await pool.query(
-      `UPDATE orders SET status = 'CANCELLED', updated_at = NOW(),
-       special_instructions = COALESCE(NULLIF($1,''), special_instructions)
+      `UPDATE orders SET status = 'CANCELLED', cancellation_reason = $1, updated_at = NOW()
        WHERE id = $2`,
       [reason || null, req.params.id]
     );
@@ -497,17 +503,70 @@ router.post('/:id/cancel', optionalAuth, async (req, res, next) => {
     // Signal temporal workflow
     try {
       const client = await getTemporalClient();
-      const handle = client.getHandle(req.params.id);
-      await handle.signal('setStatus', 'CANCELLED');
+      await client.getHandle(req.params.id).signal('setStatus', 'CANCELLED');
     } catch (_) {}
+
+    // Auto-initiate refund if customer has already paid
+    let refundInitiated = false;
+    let refundId = null;
+
+    if (order.paymentStatus === 'paid') {
+      try {
+        // Look for a formal payment record (may not exist for mock/cash payments)
+        const { rows: [paymentRow] } = await pool.query(
+          `SELECT id FROM payments WHERE order_id = $1 AND status = 'completed' LIMIT 1`,
+          [req.params.id]
+        );
+        const paymentId = paymentRow?.id || null;
+
+        // Create refund record for the full order amount
+        const { rows: [refundRow] } = await pool.query(
+          `INSERT INTO refunds (order_id, payment_id, amount_cents, reason, status)
+           VALUES ($1, $2, $3, $4, 'pending')
+           RETURNING id`,
+          [req.params.id, paymentId, order.totalAmount, reason || 'Customer cancelled order']
+        );
+        refundId = refundRow.id;
+
+        // Mark order as refunding
+        await pool.query(
+          `UPDATE orders SET payment_status = 'REFUNDING', updated_at = NOW() WHERE id = $1`,
+          [req.params.id]
+        );
+
+        // Start Temporal refund workflow
+        try {
+          const client = await getTemporalClient();
+          await client.start(refundWorkflow, {
+            taskQueue: config.temporal.taskQueue,
+            workflowId: `refund-${refundId}`,
+            args: [req.params.id, paymentId, order.totalAmount, reason || 'Customer cancelled order'],
+          });
+        } catch (_) {}
+
+        refundInitiated = true;
+      } catch (refundErr) {
+        // Refund initiation failed — order is still cancelled, log for manual review
+        console.error(`[cancel] refund initiation failed for order ${req.params.id}:`, refundErr.message);
+      }
+    }
 
     broadcast(req.params.id, {
       orderId: req.params.id,
       status: 'CANCELLED',
+      paymentStatus: refundInitiated ? 'REFUNDING' : order.paymentStatus,
       timestamp: new Date().toISOString(),
     });
 
-    res.json({ message: 'Order cancelled', orderId: req.params.id, status: 'CANCELLED' });
+    res.json({
+      message: refundInitiated
+        ? 'Order cancelled. Your refund has been initiated and will be processed shortly.'
+        : 'Order cancelled',
+      orderId: req.params.id,
+      status: 'CANCELLED',
+      refundInitiated,
+      refundId,
+    });
   } catch (err) {
     next(err);
   }
